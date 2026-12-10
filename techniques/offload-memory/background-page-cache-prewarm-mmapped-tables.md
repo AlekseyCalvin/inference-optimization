@@ -14,6 +14,8 @@ hardware:
   - i7-12700K (P-cores + E-cores)
   - 128 GB DDR4 host
   - NVMe (SN850X)
+  - RX 7900 XTX (gfx1100)
+  - 31.25 GiB host RAM
 hardware_features:
   - Linux page cache
   - mmap
@@ -48,6 +50,15 @@ projects:
     date: 2026-12-08
     result: PLE stage at verify T=5 1.735 -> 0.126 ms, at T=1 0.258 -> 0.078 ms, 2x RTX 3090 (the test
       machine); table warm ~16.7 s after load
+  - project: other:rx7900xtx-local-llm
+    status: rejected
+    date: 2026-12-10
+    result: "Qwen4-35B-A3B IQ3_XXS on Avalon, 31.25 GiB host RAM, 21.76 GB Q8_0 PLE table: with the MTP
+      draft head embedded in the target GGUF the table stayed resident at 21 and 2,357 steady major faults
+      per 259K-token cell; adding a separate -md draft head as an extra resident consumer pushed it out of
+      the page cache, to 179,459 and 269,611 faults, and code decode fell 19.0% at 33K and 33.1% at 259K
+      tokens against the embedded mean. Cutting that head's own rows to a 62,102-id subset did not bring
+      the faults down, so the pre-warm does not hold at this RAM size."
 lineage:
   origin: Original to the project's q4x and qfnx engines. Both found the stall with their own step
     profilers (Q4X_PROFILE in q4x, the test machine profile-2a/2b/2c runs in qfnx); no outside
@@ -148,6 +159,14 @@ pass is cheap once the pages are resident.
 - The WILLNEED announce costs about 0.6 us per row when pages are already resident, so it must switch off once the
   table is warm.
 - Warm-up threads compete with the CPU expert pool for cores and DRAM bandwidth. qfnx pins them to E-cores.
+- The RAM gate covers the table plus every other resident consumer, not the table alone. A 21.76 GB Q8_0 PLE
+  table on 31.25 GiB of host RAM stayed warm while the MTP draft head was embedded in the target GGUF (21 and
+  2,357 steady major faults per 259K-token cell), and fell out of the page cache as soon as a separate `-md`
+  draft head was loaded beside it: 179,459 and 269,611 faults, 19.0% less code decode at 33K tokens and 33.1%
+  less at 259K against the embedded mean. Shrinking that second head's own rows to a 62,102-id vocabulary
+  subset did not recover the faults, because the eviction is caused by the extra mapping and its page demand,
+  not by the size of the rows it holds. Count the other resident consumers and measure major faults per cell;
+  load time does not show this.
 
 <!-- BEGIN GENERATED REFERENCES -->
 

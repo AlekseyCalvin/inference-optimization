@@ -36,6 +36,14 @@ projects:
     status: default
     date: 2026-10-14
     result: "Qwen3.5-9B 64k-token prompt: RTX 5090 22.6 -> 15.5 ms in gdn_norm; B200 28 -> 15 ms"
+  - project: "other:sm52-llama-cpp"
+    status: adopted
+    date: 2026-12-11
+    result: "GTX TITAN X (sm_52), Qwen4-35B-A3B (30 GDN layers, sigmoid output gate with strided
+      z_2d view): fusing {RMS_NORM, MUL, [VIEW,] UNARY(SIGMOID), MUL} into 1 coalesced float4
+      warp-per-head kernel (29 regs, 0 B SMEM) cut per-layer time from 13.9 -> 2.85 us at n=3
+      (4.9x) and 18.4 -> 4.00 us at n=6 s=2 (4.6x), eliminating 60-90 launches/step;
+      5,146,368/5,146,368 bit-exact (0.0 diff), compute-sanitizer 0 errors"
 lineage:
   origin: Original to pocket-engine (no external source cited in the commits or transcript); found
     from a B200 profile

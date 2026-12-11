@@ -46,6 +46,16 @@ projects:
       UD-Q4_K_XL lifted pp512 2.12x to 447.7-450.2 tok/s, 3.5K prefill 408.7-409.0 tok/s, 53K
       prefill +50% (228.7-235.7 tok/s); piecewise 3-regime GEMM on Qwen3.8-27B TP hit 2.42x vs
       cuBLAS at pp16 (69.9 vs 29.0 tok/s) and 1.60x at pp32 (85.2 vs 53.2 tok/s)"
+  - project: "other:project-maya-sm52"
+    status: measured
+    date: 2026-12-11
+    result: "3x GTX TITAN X (sm_52), Qwen4-35B-A3B FITQ 4.0 bpw (16.85 GiB VRAM, 4.8 s load,
+      token-for-token CPU match): porting Project Maya v1.2.10 to sm_52 with the 8-inst PTX dp4a
+      compiled cleanly (--Werror=all-warnings, 0 errors) and measured 31.95 tok/s decode
+      (drafting off) / 28.54-29.50 tok/s (mtp+lookup) / 311.8 tok/s pp4k. Crossover negative
+      finding: even with 8-inst PTX dp4a, FITQ's dense dp4a inner loop becomes ALU-bound on
+      Maxwell (8 insts vs 1 hardware dp4a on sm_61+), so Planar Q8_0/Q6_K llama.cpp ran
+      1.71x-2.28x faster (54.54-67.13 tok/s) on the exact same 3x TITAN X hardware"
 lineage:
   origin: "Original inline-PTX dp4a lowering and piecewise MMQ/cuBLAS router built and verified on
     GTX TITAN X (GM200, sm_52) in llama.cpp."

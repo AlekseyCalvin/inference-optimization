@@ -44,6 +44,14 @@ projects:
     date: 2026-11-14
     result: unmeasured; the AgSpec paper reports that adding AgSpec raises SAM-Decoding throughput 64.6%
       on average and SuffixDecoding 16.5%, 2.27-4.37x over autoregressive decoding at batch 1
+  - project: "other:sm52-llama-cpp"
+    status: adopted
+    date: 2026-12-10
+    result: "3x GTX TITAN X (sm_52), Qwen4-35B-A3B UD-Q4_K_XL (--spec-type draft-sam,draft-mtp
+      --spec-sam-n-max 5 --spec-draft-n-max 2, min_match=16, shadow_limit=8192): independently
+      gating JSON and diff shadow views cut prose shadow-build CPU overhead from 67.43 -> 2.53 ms
+      (zero retokenizations on prose/Hebrew/closed tool args) while lifting code_edit_json from
+      64.33 -> 81.3-84.7 tok/s (+30.7-31.0%, 99.1% acceptance, 100% greedy bit-exact)"
 lineage:
   origin: "SuffixDrafter v5 with ShadowSam comes from the Strata engine
     (engine/src/spec/suffix_drafter.cpp), as found in alesha-pro's Strata fork (the tested revision

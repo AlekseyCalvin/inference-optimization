@@ -61,6 +61,14 @@ projects:
     date: 2026-12-08
     result: draft_mass 0.99938; MTP-1 teacher-forced acceptance 89.16%; 4-draft chain 1.66-2.30 ms on 2x
       RTX 3090 (the test machine)
+  - project: "other:sm52-llama-cpp"
+    status: adopted
+    date: 2026-12-10
+    result: "3x GTX TITAN X (sm_52), Qwen4-35B-A3B UD-Q4_K_XL (248,320 vocab): 40,960-row contiguous
+      Q6_K output_mtp.weight (68.8 MB) explicitly pinning all 33 special tokens + all 518 UTF-8 0xD7
+      Hebrew byte-BPE tokens + top-40.4K BPE ranks cut draft lm_head compute 5.7x (1.56 -> 0.27 ms;
+      0.241 ms with Planar Q6_K) and PCIe D2H 6x (993 -> 164 KB), lifting Hebrew decode +10.9%
+      (49.48 -> 53.7-54.9 tok/s) with 100% greedy bit-exactness"
   - project: other:hyperqwen
     status: default
     date: unknown

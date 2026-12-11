@@ -61,6 +61,14 @@ projects:
     date: 2026-12-08
     result: error <= 2.5e-6 (F32 state) / <= 1.1e-3 (F16 state) vs reference; 36 layers of state per
       sequence 61.0 MB (F16) vs 117.7 MB (F32)
+  - project: "other:sm52-llama-cpp"
+    status: adopted
+    date: 2026-12-11
+    result: "GTX TITAN X (sm_52), Qwen4-35B-A3B (30 GDN layers, S=128): coalesced 16-lane 2x float4
+      (LDG.E.128/STG.E.128) + 1 KB SMEM k/q cache + __launch_bounds__(256, 4) crushed registers
+      from 102-110 -> 44-62 (2x GM200 occupancy): n=1 25.98 -> 14.50 us (1.79x), n=3 39.30 ->
+      25.5 us (1.54x), replay n=3 42.82 -> 32.51 us (1.32x), n=6 s=2 89.47 -> 75.97 us (1.18x),
+      snap3 21.73 -> 12.26 us (1.77x); global_max_abs 2.98e-7 (~1 ULP), compute-sanitizer 0 errors"
 lineage:
   origin: The math follows flash-linear-attention's fused_recurrent gated delta rule kernel (the
     semantics vLLM and HF use). The register-resident one-block-per-head layout with fused gated

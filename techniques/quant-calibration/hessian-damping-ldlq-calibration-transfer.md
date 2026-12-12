@@ -12,6 +12,7 @@ summary: Add a large multiple of the mean Hessian diagonal (exllamav3 sigma_reg 
 hardware:
   - any CUDA GPU running the exllamav3 quantizer (dsx used rented RTX PRO 6000 and H100 pods, then
     2x RTX 3090)
+  - Apple M3 Ultra (256 GB unified memory, NVMe SSD, Undertow cold-tail GPTQ)
 hardware_features: []
 model_features:
   - MoE with 384-512 routed experts per layer
@@ -20,6 +21,7 @@ model_features:
 models:
   - DeepSeek-V4.1-Flash-1017
   - Qwen3.8-Flash-Next
+  - Qwen4-35B-A3B
 bottleneck: quality
 related:
   - held-out-calibration-transfer-diagnostics
@@ -30,6 +32,8 @@ related:
   - t16-trellis-codebook
   - depth-and-down-proj-weighted-expert-bit-layout
   - yaqa-kronecker-kl-hessians
+  - dual-size-traffic-proportioned-moe-arena
+  - metal-mtlio-nvme-moe-expert-streaming
 projects:
   - project: dsx
     status: default
@@ -43,6 +47,15 @@ projects:
     result: carried dsx's sigma_reg 2 into the T16 quant of a 512-expert model calibrated on only 28,932
       tokens, plus a ridge of 8 pseudo-observations toward isotropic input energy; full pack
       KL@top-64 0.007826 vs BF16 (no damping A/B)
+  - project: other:undertow
+    status: default
+    date: 2026-12-12
+    result: "Qwen4-35B-A3B Hadamard-128 Q2/Q3 cold NVMe tail calibrated on 3,803 tokens/layer with
+      layer-Hessian shrinkage (n0=256): damp=0.01 overfit (in-sample 0.011, held-out 0.092; full
+      0%-hot KL 0.264 vs plain MSE 0.215); damp=1.0 beat MSE in every layer (L5 0.042 vs 0.068,
+      L20 0.058 vs 0.071, L35 0.037 vs 0.066; 0%-hot KL 0.194) and let hot Q4 share drop 35% -> 7.4%
+      with better held-out quality (KL 0.153 vs 0.186, dPPL +0.112 vs +0.363), -26% to -38% SSD
+      MB/tok, and +12% to +43.6% cold NVMe decode speed at the same 3.30 GiB RAM"
 lineage:
   origin: Hessian damping is standard GPTQ practice (percdamp, a fraction of mean diag added before
     inversion; exllamav3 exposes it as sigma_reg). Diagnosing it as the cause of MoE
@@ -53,12 +66,15 @@ lineage:
     - turboderp (exllamav3 LDLQ and sigma_reg)
     - Jerry Chee et al. (QuIP, LDLQ)
     - dsx V2 agent and DeepSeek Quant session
+    - Nikita Nosov (@nik1t7n, Undertow Apple Silicon cold-tail GPTQ A/B)
   confidence: high
   source_urls:
     - https://arxiv.org/abs/2210.17323
     - https://arxiv.org/abs/2406.11235
     - https://github.com/turboderp-org/exllamav3
     - https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF
+    - https://github.com/nik1t7n/undertow
+    - https://github.com/nik1t7n/undertow/blob/main/docs/d33_v2_cold_ssd.md
 ---
 
 ## What it does
@@ -149,6 +165,8 @@ quantized with sigma_reg 2, scored KL 0.196 against FP8 on the Lucebox 1017 eval
 [local path]), matching Project Maya's 178 GB
 codebook build and beating Unsloth UD-IQ1_M (0.275).
 
+**Undertow (Apple Silicon NVMe-bound MoE, Qwen4-35B-A3B, 1,585 held-out tokens across RU/EN/code/math).** Independently confirmed the exact same damping cliff on scalar Hadamard-128 Q2 gate/up + Q3 down (`gs64`, BF16 scale+bias) cold experts calibrated on 3,803 engine-generated tokens per layer with per-expert Hessians shrunk toward the layer Hessian (`n0=256`) and real SwiGLU inputs for `down_proj`. Replacing min-max RTN with MSE clip-search + ALS first halved Q2 weight error (`0.202 -> 0.105`) and cut Q3 error (`0.037 -> 0.028`) in the same bytes (`KL 0.186 -> 0.130` at the 35% hot split). Adding per-expert GPTQ with `damp = 0.01` overfit severely (`in-sample 0.011`, `held-out 0.092`, `0%-hot KL 0.264` vs `0.215` for plain MSE), whereas `damp = 1.0` beat MSE in every tested layer (`L5 0.042 vs 0.068`, `L20 0.058 vs 0.071`, `L35 0.037 vs 0.066`, `0%-hot KL 0.194`). Combined with a balanced multi-domain hot profile, this allowed cutting the Q4 hot share from `35%` to `7.4%` while beating the shipped RTN bundle on held-out quality (`KL 0.153 vs 0.186`, `top-1 86.12% vs 85.43%`, `dPPL +0.112 vs +0.363`), slashing cold SSD traffic by `26-38%` (`223 -> 165`, `200 -> 131`, `108 -> 67 MB/tok` across 768/1024/2048 cache budgets), and raising cold NVMe speed by `+12%..+29%` (`B=1`) and `+25%..+43.6%` (`B=4/8`) at unchanged `3.30 GiB` RSS. Pushing further to Q2 `down_proj` (`fmt 2`, `-11.8%` bytes) failed the quality gate (`KL 0.214`, `dPPL +0.326`) and was rejected as default.
+
 ## Tradeoffs and pitfalls
 
 - Damping usually raises calibration-set error while lowering eval error (layer 5, 1.5/1.5/2: calib E_L 0.071 full ->
@@ -174,6 +192,7 @@ codebook build and beating Unsloth UD-IQ1_M (0.275).
 - [QTIP: Quantization with Trellises and Incoherence Processing](<https://arxiv.org/abs/2406.11235>)
 - [turboderp-org/exllamav3](<https://github.com/turboderp-org/exllamav3>)
 - [unsloth/DeepSeek-V4.1-Flash-1017-GGUF](<https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF>)
+- [nik1t7n/undertow](<https://github.com/nik1t7n/undertow>) — [Citation 1](<https://github.com/nik1t7n/undertow>), [Citation 2](<https://github.com/nik1t7n/undertow/blob/main/docs/d33_v2_cold_ssd.md>)
 
 ## Related techniques
 
@@ -185,5 +204,7 @@ codebook build and beating Unsloth UD-IQ1_M (0.275).
 - [T16 16-bit-multiply bitshift-trellis codebook](<../quant-weights/t16-trellis-codebook.md>)
 - [Back-half and down_proj-weighted expert bit layout](<./depth-and-down-proj-weighted-expert-bit-layout.md>)
 - [YAQA Kronecker-factored full-model-KL Hessians - infeasible for many experts](<./yaqa-kronecker-kl-hessians.md>)
+- [Dual-size traffic-proportioned MoE expert arena with per-arena LRU/LFU hysteresis](<../offload-memory/dual-size-traffic-proportioned-moe-arena.md>)
+- [Async Metal MTLIO NVMe streaming of cold MoE experts with F_GLOBAL_NOCACHE on Apple Silicon](<../offload-memory/metal-mtlio-nvme-moe-expert-streaming.md>)
 
 <!-- END GENERATED REFERENCES -->

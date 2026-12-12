@@ -11,6 +11,7 @@ summary: Prefill a shared file or prompt once on lane 0, fork its KV cache, Gate
   stitch the results back, instead of rewriting a whole file or running K independent requests.
 hardware:
   - Apple M5 Ultra (DankAttn, Metal)
+  - Apple M3 Ultra (256 GB unified memory, Undertow, Metal)
   - any GPU in principle
 hardware_features:
   - batched decode across lanes (one forward for K sequences)
@@ -28,6 +29,8 @@ related:
   - shared-prefix-dedup-in-prefill-cohort
   - merged-decode-left-padded-kv
   - native-mtp-chained-self-speculation
+  - bitwise-exact-batched-rows-metal-moe-decode
+  - macos-eviction-probing-memory-governor
 projects:
   - project: other:dankattn
     status: default
@@ -37,18 +40,28 @@ projects:
     status: planned
     date: unknown
     result: not built; q4x ported DankAttn's burst editing instead (see burst-edit-predicted-outputs)
+  - project: other:undertow
+    status: default
+    date: 2026-12-12
+    result: "Mac Studio M3 Ultra (Qwen4-35B-A3B turbo, 3.5K shared prefix, B=4): chunk-boundary
+      prefix store cut TTFT 13.5 s -> 0.68-0.75 s (bitwise equal 4/4 vs cold); forking a 3,497-tok
+      state (PLE + GDN + KV + MTP KV) into 3 slots took 3.5-6.5 ms each with 4/4 cold parity;
+      anonymous-VM snapshots reclaimed 325 MiB on store clear and 265 MiB on slot release"
 lineage:
   origin: DankAttn (Dankpaws), release v2026.12.06, announced on X by @sorrydudelmao (W), the DankAttn
     creator.
   credit:
     - Dankpaws (DankAttn)
     - "@sorrydudelmao"
+    - Nikita Nosov (@nik1t7n, Undertow measurements)
   confidence: high
   source_urls:
     - https://github.com/Dankpaws/DankAttn/releases/tag/v2026.12.06
     - https://raw.githubusercontent.com/Dankpaws/DankAttn/v2026.12.06/server/parallel_2d.py
     - https://x.com/sorrydudelmao/status/2129722522132467960
     - https://x.com/sorrydudelmao/status/2129723186749030823
+    - https://github.com/nik1t7n/undertow
+    - https://github.com/nik1t7n/undertow/blob/main/docs/decisions.md
 ---
 
 ## What it does
@@ -92,9 +105,11 @@ technique still works, but the fork is only cheap if KV pages can be shared copy
 
 ## Results
 
-No measurements in our sources. The q4x agent did not port it, and DankAttn's release notes quoted in the transcript
+No measurements in our sources for DankAttn itself. The q4x agent did not port it, and DankAttn's release notes quoted in the transcript
 give no infill throughput figures. The neighbouring DankAttn feature that q4x did port, burst speculative editing,
 is measured on its own page.
+
+**Undertow (`POST /v1/parallel` and chunk-boundary Prefix Store, Mac Studio M3 Ultra, Qwen4-35B-A3B turbo).** Anchors snapshot full recurrent plus attention state (`PLE`, `GDN` conv and recurrent matrices, `KV`, `MTP KV`) strictly at 128-token prefill chunk boundaries keyed by `[0, b]` (including the priming token after `b` for MTP), so restoring an anchor executes the exact same chunk schedule as a cold prefill. On a 3.5K-token shared prefix (`B=4`), restoring a 3,328-token anchor cut TTFT from `13.5 s` to `0.68-0.75 s` with bitwise-identical logits (`4/4` via FNV hash), and forking a 3,497-token live state into 3 parallel slots took `3.5-6.5 ms` per lane (`4/4` cold parity). Backing slots and anchors with anonymous VM returned `265 MiB` when releasing 4 slots and `325 MiB` when clearing 5 prefix anchors (`336 MiB` nominal).
 
 ## Tradeoffs and pitfalls
 
@@ -115,6 +130,7 @@ is measured on its own page.
 - [Dankpaws/DankAttn](<https://github.com/dankpaws/dankattn>) — [Citation 1](<https://github.com/Dankpaws/DankAttn/releases/tag/v2026.12.06>), [Citation 2](<https://raw.githubusercontent.com/Dankpaws/DankAttn/v2026.12.06/server/parallel_2d.py>)
 - [Post by @sorrydudelmao](<https://x.com/sorrydudelmao/status/2129722522132467960>)
 - [Post by @sorrydudelmao](<https://x.com/sorrydudelmao/status/2129723186749030823>)
+- [nik1t7n/undertow](<https://github.com/nik1t7n/undertow>) — [Citation 1](<https://github.com/nik1t7n/undertow>), [Citation 2](<https://github.com/nik1t7n/undertow/blob/main/docs/decisions.md>)
 
 ## Related techniques
 
@@ -124,5 +140,7 @@ is measured on its own page.
 - [Shared-prefix dedup inside a prefill batch](<../prefill-batching/shared-prefix-dedup-in-prefill-cohort.md>)
 - [Merge varied-length prefills into one decode batch with left-padded KV](<../prefill-batching/merged-decode-left-padded-kv.md>)
 - [Native MTP-layer self-speculation chained for multiple drafts](<../speculative/native-mtp-chained-self-speculation.md>)
+- [Bitwise-exact multi-slot Metal MoE decode with scalar function-constant 8-row kernels](<../prefill-batching/bitwise-exact-batched-rows-metal-moe-decode.md>)
+- [macOS eviction-probing memory governor using net compressor growth and MADV_FREE_REUSABLE](<../hardware-os/macos-eviction-probing-memory-governor.md>)
 
 <!-- END GENERATED REFERENCES -->

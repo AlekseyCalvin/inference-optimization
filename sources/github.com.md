@@ -2031,6 +2031,36 @@ sources:
     title_status: verified
     metadata_url: https://github.com/newturing/GStar-Assignment-1/pull/1
     published: 2025-09-11
+  - url: https://github.com/nik1t7n/undertow
+    title: nik1t7n/undertow
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/nik1t7n/undertow
+    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+  - url: https://github.com/nik1t7n/undertow/blob/main/docs/d32_v1_80b.md
+    title: nik1t7n/undertow
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/nik1t7n/undertow
+    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+  - url: https://github.com/nik1t7n/undertow/blob/main/docs/d33_v2_cold_ssd.md
+    title: nik1t7n/undertow
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/nik1t7n/undertow
+    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+  - url: https://github.com/nik1t7n/undertow/blob/main/docs/decisions.md
+    title: nik1t7n/undertow
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/nik1t7n/undertow
+    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+  - url: https://github.com/nik1t7n/undertow/blob/main/docs/low-ram-and-turbo-playbook.md
+    title: nik1t7n/undertow
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/nik1t7n/undertow
+    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
   - url: https://github.com/noon-at-cgn/pth-flash-attn
     title: noon-at-cgn/pth-flash-attn
     kind: repository

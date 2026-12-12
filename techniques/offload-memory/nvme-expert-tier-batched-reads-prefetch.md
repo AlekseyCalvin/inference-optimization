@@ -13,6 +13,8 @@ hardware:
   - RTX 5090 + 128 GB DDR5
   - 2x RTX 3090 + 128 GB DDR4
   - Linux hosts
+  - Apple M3 Ultra (256 GB unified memory, NVMe SSD)
+  - Apple Silicon (Apple M5 laptop, 16 GiB unified memory, NVMe SSD)
 hardware_features:
   - NVMe queue depth (~8 reads in flight)
   - O_DIRECT
@@ -28,6 +30,8 @@ model_features:
 models:
   - DeepSeek-V4.1-Flash-1017
   - Qwen3.8-Flash-Next
+  - Qwen3-Next-80B-A3B
+  - Qwen4-35B-A3B
 bottleneck: other
 related:
   - tiered-expert-placement-vram-ram-nvme
@@ -41,6 +45,8 @@ related:
   - low-ram-expert-modes-resident-complement
   - evict-model-file-page-cache-before-arena
   - direct-io-parallel-pread-pinned-staging-loader
+  - metal-mtlio-nvme-moe-expert-streaming
+  - dual-size-traffic-proportioned-moe-arena
 projects:
   - project: dsx
     status: opt-in
@@ -70,6 +76,13 @@ projects:
     result: on by default on Linux when experts are read from GGUF in place; io prefetch with staging
       measured +25.7% on an RTX 3060 32 GB host but -32.6% at 16 GB and -19% on a Radeon 780M 16 GB
       (Strata 0.1.40.2)
+  - project: other:undertow
+    status: default
+    date: 2026-12-12
+    result: "Apple Silicon Metal MTLIO + F_GLOBAL_NOCACHE streaming (no mmap, 0 swapouts, page
+      cache evicted via msync(MS_INVALIDATE)): Qwen3-Next-80B-A3B (41.76 GiB bundle) decoded
+      14.0-19.1 tok/s at 4.87 GiB (2000 slots) and 21.1-24.3 tok/s at 8.83 GiB on M3 Ultra;
+      Qwen4-35B-A3B decoded 18.6-29.4 tok/s at 2.44-2.86 GiB on a 16 GiB Apple M5 laptop"
 lineage:
   origin: "colibri by JustVugg (batched whole-expert NVMe reads, next-layer prefetch, mirrored SSDs)
     and Strata by Niko1221 (mmap zero-copy compute, routed io prefetch, page-cache-gated decode
@@ -85,6 +98,8 @@ lineage:
   source_urls:
     - https://github.com/JustVugg/colibri
     - https://github.com/Niko1221/Strata
+    - https://github.com/nik1t7n/undertow
+    - https://github.com/nik1t7n/undertow/blob/main/docs/d32_v1_80b.md
 ---
 
 ## What it does
@@ -153,6 +168,7 @@ a top-8 one layer early), so prefetch wastes reads.
 | colibri | CPU-only, full precision from NVMe | 0.2-0.6 tok/s on V4.1; mirror SSD +37.5% |
 | dsx tiering A/B | RTX 3090 + CMP 170HX, DDR4 | warming was on in the B arm but `picks.file` was 0, so the extras are unmeasured |
 | Strata 0.1.40.2 | interleaved A/B, 10 pairs, 200-token greedy, page cache dropped | io prefetch with staging (`STRATA_IO_PF_STAGE=1`) against fill: RTX 3060 32 GB IQ3_XXS +25.7%, 16 GB -32.6%; Radeon 780M 16 GB Q2_0 -19% |
+| Undertow | Apple M3 Ultra & 16 GiB M5, Metal `MTLIO` + `F_GLOBAL_NOCACHE`, cold NVMe (`msync(MS_INVALIDATE)`), 0 swapouts | Qwen3-Next-80B-A3B (41.76 GiB) 14.0-19.1 tok/s at 4.87 GiB RAM, 21.1-24.3 tok/s at 8.83 GiB; Qwen4-35B-A3B 18.6-29.4 tok/s at 2.44-2.86 GiB on M5 (see [metal-mtlio-nvme-moe-expert-streaming](<./metal-mtlio-nvme-moe-expert-streaming.md>)) |
 
 ## Tradeoffs and pitfalls
 
@@ -175,6 +191,7 @@ a top-8 one layer early), so prefetch wastes reads.
 
 - [JustVugg/colibri](<https://github.com/JustVugg/colibri>)
 - [Niko1221/Strata](<https://github.com/Niko1221/Strata>)
+- [nik1t7n/undertow](<https://github.com/nik1t7n/undertow>) — [Citation 1](<https://github.com/nik1t7n/undertow>), [Citation 2](<https://github.com/nik1t7n/undertow/blob/main/docs/d32_v1_80b.md>)
 
 ## Related techniques
 
@@ -189,5 +206,7 @@ a top-8 one layer early), so prefetch wastes reads.
 - [Low-RAM expert modes: mmap, resident complement, ranked RAM budget](<./low-ram-expert-modes-resident-complement.md>)
 - [Evict model-file page cache before allocating the pinned arena](<./evict-model-file-page-cache-before-arena.md>)
 - [O_DIRECT / parallel pread weight loading into pinned staging buffers (no mmap)](<../serving-system/direct-io-parallel-pread-pinned-staging-loader.md>)
+- [Async Metal MTLIO NVMe streaming of cold MoE experts with F_GLOBAL_NOCACHE on Apple Silicon](<./metal-mtlio-nvme-moe-expert-streaming.md>)
+- [Dual-size traffic-proportioned MoE expert arena with per-arena LRU/LFU hysteresis](<./dual-size-traffic-proportioned-moe-arena.md>)
 
 <!-- END GENERATED REFERENCES -->

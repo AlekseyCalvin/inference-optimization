@@ -15,6 +15,8 @@ hardware:
   - RTX 5090 (sm_120a)
   - MI325X (gfx942)
   - V100 / RTX 3090 with CPU or SSD experts (Project Maya)
+  - Apple M3 Ultra (256 GB unified memory, NVMe SSD)
+  - Apple Silicon (Apple M5 laptop, 16 GiB unified memory, NVMe SSD)
   - any
 hardware_features: []
 model_features:
@@ -26,6 +28,7 @@ models:
   - Qwen3.8-Flash-Next
   - Qwen3.5-9B
   - DeepSeek-V4.1-Flash-1017
+  - Qwen4-35B-A3B
 bottleneck: other
 related:
   - cost-model-per-step-draft-length
@@ -36,6 +39,8 @@ related:
   - native-mtp-chained-self-speculation
   - hybrid-lookup-plus-model-drafter
   - teacher-forced-ab-decode-timing
+  - bitwise-exact-batched-rows-metal-moe-decode
+  - metal-mtlio-nvme-moe-expert-streaming
 projects:
   - project: qfnx
     status: default
@@ -63,6 +68,14 @@ projects:
     status: default
     date: 2026-10-23
     result: rule only; dsx's own DSpark on MI325X measured 1.2-1.7x greedy on code/math, ~1.0x on prose
+  - project: other:undertow
+    status: default
+    date: 2026-12-12
+    result: "Apple M5 (1024 NVMe slots): coordinate-descent governor with ratio-of-sums + 2*SE
+      gate over drafts in {0..3} and prefetch K beat fixed depth-3 default +3/+11/+8% (code/ru/en:
+      14.7/15.3/13.9 vs 14.3/13.8/12.8 tok/s). Multi-slot batch crossover on M3 Ultra
+      (--spec-max-b 1): MTP wins at B=1 (+12% RAM 75.5 vs 67.5 tok/s, +38% cold NVMe 24.6 vs
+      17.8 tok/s), while batched rows win from B>=2 (B=2 NVMe 21.1 vs 18.4, RAM 110.3 vs 68.6)"
 lineage:
   origin: "Per-machine calibration gate: Project Maya (mw00 / @PeasantSmith). Live governor with
     ratio-of-sums, probe bursts and outlier rejection: original to qfnx, after the project's
@@ -74,9 +87,12 @@ lineage:
     - the project team
     - qfnx Claude agent (qfn-claude)
     - pocket-engine Claude sessions
+    - Nikita Nosov (@nik1t7n, Undertow Apple Silicon NVMe governor and batch crossover)
   confidence: high
   source_urls:
     - https://github.com/mw00/project-maya
+    - https://github.com/nik1t7n/undertow
+    - https://github.com/nik1t7n/undertow/blob/main/docs/decisions.md
 ---
 
 ## What it does
@@ -159,6 +175,8 @@ examined).
 drafting slower than none on a V100 with 64 GB RAM, and one RTX 3090 with 64 GB RAM at 4-5 tok/s faster with
 `--dspark none`. dsx's own DSpark on MI325X measured 1.2-1.7x greedy on code and math and about 1.0x on prose.
 
+**Undertow (Apple Silicon NVMe-bound MoE, Qwen4-35B-A3B).** On an Apple M5 (1024 SSD cache slots), fixed draft depth 3 was the slowest setting across every domain (`14.3 / 13.8 / 12.8 tok/s` on code / RU / EN) because verifying 4 tokens expanded unique experts per step from `449-535` to `550-710` and disabled `L -> L+1` prefetch. An online coordinate-descent tuner over `drafts in {0..3}` and prefetch depth `K` using paired 8-step blocks, ratio-of-sums `ms/tok`, and a `2*SE` significance gate (keeping MTP KV synced via a MoE-free pass when `drafts = 0`) reached `14.7 / 15.3 / 13.9 tok/s` (`+3% / +11% / +8%` vs fixed depth 3, within `1-4%` of hand-tuned per-machine optima). In multi-slot serving on M3 Ultra (`--spec-max-b 1`), MTP beats batched rows only for a lone request (`+12%` in RAM `75.5 vs 67.5 tok/s`, `+38%` at 1024 cold NVMe slots `24.6 vs 17.8 tok/s`), while batched rows win from `B >= 2` (`B=2` RAM `110.3 vs 68.6 tok/s`, NVMe `21.1 vs 18.4 tok/s`; `B=4` RAM `103.7 vs 58.0`, NVMe `19.6 vs 14.4`).
+
 ## Tradeoffs and pitfalls
 
 - **Average ratios, not ratios of averages.** A step that accepts nothing costs the same time for 1 token as a good
@@ -184,6 +202,7 @@ drafting slower than none on a V100 with 64 GB RAM, and one RTX 3090 with 64 GB 
 ## References
 
 - [mw00/project-maya](<https://github.com/mw00/project-maya>)
+- [nik1t7n/undertow](<https://github.com/nik1t7n/undertow>) — [Citation 1](<https://github.com/nik1t7n/undertow>), [Citation 2](<https://github.com/nik1t7n/undertow/blob/main/docs/decisions.md>)
 
 ## Related techniques
 
@@ -195,5 +214,7 @@ drafting slower than none on a V100 with 64 GB RAM, and one RTX 3090 with 64 GB 
 - [Native MTP-layer self-speculation chained for multiple drafts](<./native-mtp-chained-self-speculation.md>)
 - [Combining context-lookup drafts with a model drafter](<./hybrid-lookup-plus-model-drafter.md>)
 - [Teacher-forced, fixed-placement A/B for numerics-changing changes](<../methodology/teacher-forced-ab-decode-timing.md>)
+- [Bitwise-exact multi-slot Metal MoE decode with scalar function-constant 8-row kernels](<../prefill-batching/bitwise-exact-batched-rows-metal-moe-decode.md>)
+- [Async Metal MTLIO NVMe streaming of cold MoE experts with F_GLOBAL_NOCACHE on Apple Silicon](<../offload-memory/metal-mtlio-nvme-moe-expert-streaming.md>)
 
 <!-- END GENERATED REFERENCES -->

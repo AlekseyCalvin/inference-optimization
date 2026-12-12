@@ -24,6 +24,7 @@ hardware:
   - host with 256 GB RAM and a RAM disk for the active pack
   - various AMD/Intel pairs (Strata)
   - "3x-4x GTX TITAN X (Maxwell, sm_52) over dual-PLX PCIe 3.0 x16 (P2P OK)"
+  - "2x RTX 3090 (sm_86)"
 hardware_features:
   - mapped write-combined host memory handoff
   - cuStreamWaitValue32 / cuStreamWriteValue32
@@ -73,6 +74,17 @@ projects:
       dense 27B-31B models (Gemma-4-31B, Qwen3.8-27B, Muse-Glimmer-30B) 3-GPU -sm tensor with
       2-tier Hybrid Posted-Write/Event-DMA P2P AllReduce (28.5 us F32 / 21.7 us F16 at 63 KiB)
       beat -sm layer 1.91x-2.13x"
+  - project: "other:sm52-llama-cpp"
+    status: adopted
+    date: 2026-12-12
+    result: "2x RTX 3090 (sm_86, dedicated PCIe 3.0 x16 CPU root ports PHB, 370 W), Qwen4-35B-A3B:
+      -sm layer with CUDA graphs and LM-head row sharding achieved 149.92 tok/s raw tg32 / 4,207
+      pp512 (209.8-212.3 tok/s live SAM+MTP) on UD-Q4_K_XL and 115.95 tok/s raw / 149.3-175.4 tok/s
+      live on full 8-bit UD-Q8_K_XL, decisively beating -sm tensor TP=2 (50.04 tok/s raw, 80
+      all-reduces/token breaking CUDA graphs). When text-only Q4 fits on one 24 GiB card, running
+      2x independent Project Maya v1.2.13 replicas (one per 3090, FITQ-4.0bpw, 65K ctx) scaled
+      1.96x-1.99x to 364.3-368.3 tok/s aggregate decode and 10,697.8 tok/s aggregate 5K prefill
+      with 0% prefill-vs-decode cross-GPU stall."
   - project: other:project-maya
     status: opt-in
     date: 2026-12-07
@@ -116,6 +128,7 @@ lineage:
     - https://github.com/Niko1221/Strata
     - https://github.com/alesha-pro/qwen38-flashnext-strata-4x3090
     - https://github.com/mw00/project-maya
+    - https://github.com/avivsinai/llama.cpp
 ---
 
 ## What it does
@@ -261,6 +274,15 @@ maya (3x MI50, gfx906, no P2P, GLM-5.3-Flash IQ2_S, layers 15/15/15):
 | tier 60 GB | fixed RAM tier | 2.40 fetches/token = 2.06 ms of fetch time |
 | tier 30 GB pool | 8,935 slots | 11.12 fetches/token, 10.85 ms fetch + collective wait (29-55% of the GPU stream); hit rate not measured |
 
+2x RTX 3090 (`sm_86`, dedicated PCIe 3.0 x16 CPU root ports `PHB`, 370 W), `Qwen4-35B-A3B` topology comparison (`llama.cpp` `-sm layer` vs `-sm tensor` vs 2x independent `Project Maya` replicas):
+
+| Topology / Engine | Quant & Setup | Raw `tg32` (tok/s) | Live decode (tok/s) | Prefill (tok/s) | Notes |
+|---|---|---:|---:|---:|---|
+| `llama.cpp` `-sm layer` + CUDA graphs + LM-head shard | `UD-Q4_K_XL`, vision + 65K ctx | **149.92** | **209.8-212.3** (`SAM+MTP`) | 4,207 (`pp512`) | 1 crossing/token; graphs intact |
+| `llama.cpp` `-sm layer` + CUDA graphs + `Q8_0` LM-head shard | `UD-Q8_K_XL`, vision + 65K ctx | **115.95** | **149.3-175.4** (`SAM+MTP`) | 3,846 (`pp512`) | Full 8-bit fits comfortably in 48 GiB |
+| `llama.cpp` `-sm tensor` (TP=2) | `UD-Q4_K_XL` | 50.04 | — | — | 80 all-reduces/token break CUDA graphs |
+| 2x independent `Project Maya v1.2.13` replicas (1 per GPU) | `FITQ-4.0bpw`, text-only, 65K ctx | — | **364.3-368.3** agg (`1.96x-1.99x`) | **10,697.8** agg (5.1K) | 0% decode stall under 5.1K prefill storm on peer GPU |
+
 ## Tradeoffs and pitfalls
 
 - **GPUs idle alternately at M=1.** PP2's win comes from fewer crossings, not from parallel work. Its prefill is slower
@@ -296,6 +318,7 @@ maya (3x MI50, gfx906, no P2P, GLM-5.3-Flash IQ2_S, layers 15/15/15):
 - [Niko1221/Strata](<https://github.com/Niko1221/Strata>)
 - [alesha-pro/qwen38-flashnext-strata-4x3090](<https://github.com/alesha-pro/qwen38-flashnext-strata-4x3090>)
 - [mw00/project-maya](<https://github.com/mw00/project-maya>)
+- [avivsinai/llama.cpp](<https://github.com/avivsinai/llama.cpp>)
 
 ## Related techniques
 

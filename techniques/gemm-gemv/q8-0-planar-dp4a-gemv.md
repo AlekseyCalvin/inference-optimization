@@ -76,6 +76,17 @@ projects:
     result: int8 activations + dp4a planned to double small-batch math on CUDA cores (4 MACs per
       instruction vs 2 for HFMA2) for a 2-bit GEMV math-bound at batch 4-8 (124-212 GB/s); never
       built, the fp16 m8n8k4 tensor-core path removed the limit first
+  - project: "other:sm52-llama-cpp"
+    status: adopted
+    date: 2026-12-12
+    result: "2x RTX 3090 (sm_86), Qwen4-35B-A3B UD-Q4_K_XL and UD-Q8_K_XL: half-warp K=256 kernel
+      (16 lanes/row, 2 rows/warp) + 4-warp K-split for (4096, 2048) + keeping dense Q8_0 on planar
+      MMVQ through n=8 (avoiding ~228 quantize_mmq_few_q8_1 launches at pp6) lifted speculative
+      verify pp5 +5.13% (458.33 -> 481.82 tok/s) and pp6 +4.47% (521.83 -> 545.18 tok/s), raw tg32
+      147.92 -> 149.92 tok/s; 3D in-place planar Q8_0 MoE repack paired with uint4 BF16 MMVF and
+      Q8_0 output sharding lifted UD-Q8_K_XL +10.55% (104.88 -> 115.95 tok/s). Negative results:
+      2x K-unroll regressed due to register pressure, and K-split on small-N shapes regressed from
+      atomic/reduction overhead."
 lineage:
   origin: The planar repack and the 16-byte-load GEMV are original to dsx (the project's DeepSeek
     engine, the tested revision, 2026-10-17; no outside source cited). q4x reused the dsx design
@@ -88,9 +99,11 @@ lineage:
     - q4x / qfnx / q38x agent sessions (the project team)
     - ggml-org llama.cpp (Georgi Gerganov; Q8_0 format and the q8_1 activation scheme)
     - syv-ai HyperQwen (DFlash2 40K draft head)
+    - Aviv Sinai (@avivsinai, llama.cpp sm_86 half-warp K=256 / 4-warp K-split / 3D planar MoE)
   confidence: high
   source_urls:
     - https://github.com/ggml-org/llama.cpp
+    - https://github.com/avivsinai/llama.cpp
     - https://github.com/syv-ai/HyperQwen
     - https://inco.ai/blog/dflash2
 ---
@@ -144,6 +157,12 @@ for a DFlash2 draft head and maps the local argmax back to full-vocab ids. q38x'
 head to HyperQwen's DFlash2 setup ([syv-ai/HyperQwen](https://github.com/syv-ai/HyperQwen); DFlash2:
 [inco.ai/blog/dflash2](https://inco.ai/blog/dflash2)).
 
+**llama.cpp `sm_86` shape-specialized planar v2 and 3D in-place MoE repack (`avivsinai/llama.cpp`).** On `Qwen4-35B-A3B` on dual RTX 3090 (`sm_86`), three shape and dispatch gaps showed up when profiling planar `Q8_0` in `llama.cpp`:
+
+- **Half-warp `K=256` (`hc_attn_up`/`hc_ffn_up`, `[256, 8192]`, 80 calls/token):** With 16 int8 per `int4` load, a 32-lane warp covers 512 elements per iteration, so lanes `16..31` sit permanently idle on `K=256`. Switching `K=256` to 16 lanes per row (2 rows per warp, 0-bit-diff reduction) eliminates 50% dead warp lanes.
+- **4-warp K-split for `(4096, 2048)` (`ssm_out` / `attn_output`):** 2,048 rows at 4 rows/block yields only 512 blocks; splitting K across 4 warps per row improves wave balance on 82 SMs, whereas K-splitting smaller-`N` shapes regressed from extra reduction overhead and 2x K-unrolling regressed from register pressure (both rejected).
+- **Verify-width dispatch (`MMQ_FEW_MIN=9`) and 3D planar MoE:** Keeping dense `Q8_0` on planar `MMVQ` through `n <= 8` instead of handing `n = 5..8` to `mmq-few` avoided ~228 `quantize_mmq_few_q8_1` launches at `pp6`, lifting speculative verify `pp5 +5.13%` (`458.33 -> 481.82 tok/s`) and `pp6 +4.47%` (`521.83 -> 545.18 tok/s`). Extending the same planar repack in-place to 3D routed MoE weight tensors (`[K, N, n_experts]`) accelerated `UD-Q8_K_XL` routed experts without extra VRAM allocation.
+
 ## Why it fits the hardware and the model
 
 A 3090 reads 936 GB/s, and a batch-1 dense GEMV moves one byte per weight at Q8_0, so the kernel has to issue wide
@@ -165,6 +184,7 @@ reached similar bandwidth by keeping activations FP32 and the weight conversion 
 | qfnx | MMA 7.9-8.3 us vs rows 9.2-17.7 us for [2560, 640] at T >= 4; split-K 8.3-11.5 vs 9.1-14.2 us for [512-1280, 2560] at T = 4-8 | 3090 cold L2 (the dispatch rules) |
 | qfnx | decode T=1 3.40 -> 3.19 ms, draft x4 1.81 -> 1.52 ms, verify T=5 6.50 -> 5.92 ms | local 5090, 16-layer model; integration that also included int8 T16 expert kernels |
 | q38x | ~800 GB/s | 3090, from the kernel comment |
+| sm52-llama-cpp (`sm_86`) | `pp5` 458.33 -> 481.82 (+5.13%), `pp6` 521.83 -> 545.18 (+4.47%), `tg32` 147.92 -> 149.92 tok/s (`UD-Q4_K_XL`); `UD-Q8_K_XL` `tg32` 104.88 -> 115.95 tok/s (+10.55% w/ BF16 MMVF + Q8 output shard) | 2x RTX 3090 (370 W, PCIe 3.0 x16), Qwen4-35B-A3B, CUDA graphs ON, 0 changed bits across 32.28M logits |
 | volta | not built | V100; superseded by fp16 m8n8k4 tensor cores |
 
 The qfnx harvest also quotes 710-780 GB/s for T = 1 Q8 GEMVs on the real 3090; that number was not found in the
@@ -186,6 +206,7 @@ current repo docs.
 ## References
 
 - [ggml-org/llama.cpp](<https://github.com/ggml-org/llama.cpp>)
+- [avivsinai/llama.cpp](<https://github.com/avivsinai/llama.cpp>)
 - [syv-ai/HyperQwen](<https://github.com/syv-ai/HyperQwen>)
 - [DFlash 2: Keep drafting parallel](<https://inco.ai/blog/dflash2>)
 

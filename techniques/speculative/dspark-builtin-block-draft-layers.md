@@ -15,10 +15,12 @@ hardware:
   - 8x V100-SXM2-32GB (sm_70), DGX-1 NVLink2
   - 2x RTX 3090 (sm_86) + i7-12700K + 128 GB DDR4-3200 (rejected)
   - RTX 3090 + CMP 170HX aux GPU
+  - Apple M5 Ultra (80-core GPU, 512 GiB unified memory, Metal 4.1)
 hardware_features:
   - MFMA with verify positions as columns
   - CUDA/HIP graph replay
   - FP4 E2M1 GEMV
+  - Metal 4.1 concurrent compute encoder
 model_features:
   - DSpark / MTP draft layers shipped as mtp.* tensors (3 window-only layers, 128 experts top-3,
     5-token block, rank-256 Markov head, confidence head)
@@ -26,6 +28,7 @@ model_features:
   - expert union grows with block size
 models:
   - DeepSeek-V4.1-Flash-1017
+  - DeepSeek-V4.1-Flash-1214
 bottleneck: memory bandwidth
 related:
   - native-mtp-chained-self-speculation
@@ -40,6 +43,8 @@ related:
   - speculation-upside-oracle
   - prompt-lookup-ngram-drafting
   - equalize-verify-tokens-across-dp-gpus
+  - on-gpu-hadamard-lloyd-max-load-quant
+  - verify-consensus-singleton-tail-pruning
 projects:
   - project: dsx
     status: opt-in
@@ -72,6 +77,10 @@ projects:
     date: 2026-10-21
     result: "8x V100, greedy, 64 sessions: code k=3 18.3 -> 26.0 tok/s/session (3.23 tokens/pass); prose
       k=1 17.5 -> 17.9; 8 sessions code k=5 28.9 -> 82.6"
+  - project: dsx-metal
+    status: default
+    date: 2026-12-14
+    result: "Apple M5 Ultra (512 GiB), DeepSeek-V4.1-Flash-1214: lossless 51.9 -> 100.0 tok/s direct coding (3.59 tok/step), 187.2 peak Pi Buckyball; --turbo (QH4+QH25+Swift 0.90) 87.5 -> 145.6 tok/s direct coding, 149.4 tok/s verify (4.27 tok/step), 245.7 peak Pi Buckyball; quantizing 1.2 GiB MTP MoE to QH2 dropped acceptance 4.31 -> 2.91 tok/step (reverted)"
 lineage:
   origin: DeepSeek's DSpark draft scheme, shipped as mtp.* layers in the DeepSeek-V4.1 checkpoints
     (paper arXiv 2607.05147) and served by DeepSeek's DeepInfer with confidence-scheduled
@@ -182,6 +191,8 @@ GPU1 in PR #33 on the test machine), which pushes more experts to the CPU and sl
 | dsx PR #33 v1 on the test machine | 2x3090 + CPU experts | code 7-12% slower, prose same; changed results even with `--dspark` off |
 | dsx PR #33 reworked on the test machine | same | 5-8% slower, rarely drafted |
 | dsx PR #33 reworked | RTX 3090 (210 W) + CMP 170HX aux, A/B/A/B | code +7.0% (42.4 -> 45.4: refactor +7.4%, tests +12.4%, new function -0.5%); prose -0.8% (without copy gate -2.2% / -4.4%); 16 vs 32 slots prose +1.5%, code +2.3%; confidence cut code +2.8%, prose -0.1% |
+| dsx-metal, Apple M5 Ultra (512 GiB) | DeepSeek-V4.1-Flash-1214, lossless + DSpark+Tree+N-gram | coding M=1 51.9 -> 100.0 tok/s direct coding (3.59 tok/step); reasoning 94.8 tok/s; Pi Buckyball 2-turn median 104.7 / peak 187.2 tok/s |
+| dsx-metal, Apple M5 Ultra (512 GiB) | DeepSeek-V4.1-Flash-1214, `--turbo` (`QH4 + QH25 + Swift 0.90`), lossless MXFP4 MTP MoE + `QH4` 73K shortlist | coding M=1 87.5 -> 145.6 tok/s direct coding, 149.4 tok/s verify (4.27 tok/step); Pi Buckyball 2-turn median 111.6 / Turn 2 119.9 / peak 245.7 tok/s. Quantizing 1.2 GiB MTP MoE to `QH2` dropped acceptance 4.31 -> 2.91 tok/step (reverted) |
 
 ## Tradeoffs and pitfalls
 
@@ -211,6 +222,8 @@ GPU1 in PR #33 on the test machine), which pushes more experts to the CPU and sl
 - **Raw confidence is overconfident.** Calibrate per position against measured acceptance before using it to cut.
 - **Shape boundaries.** Verify row counts that cross a kernel tile boundary (32 rows on MI325X) can cost more than
   the extra drafts gain.
+- **Keep the tiny MTP MoE lossless when quantizing target experts.** In `dsx-metal` on M5 Ultra, quantizing the 3-layer MTP MoE (only 1.2 GiB) from MXFP4 to 2.50 bpw `QH2` saved `< 0.1 ms` per draft but dropped DSpark acceptance from `4.31` to `2.91 tok/step`. Keeping MTP MoE lossless MXFP4 while quantizing MTP dense projections and the 73,728-row shortlist head to `QH4` preserved full acceptance (`4.09–4.27 tok/step`).
+- **Continuous MTP KV across n-gram drafts:** Call `flush_mtp_kv()` when rolling n-gram drafts bypass DSpark so the 3-layer MTP KV cache stays synchronized with accepted tokens.
 
 <!-- BEGIN GENERATED REFERENCES -->
 
@@ -240,5 +253,7 @@ GPU1 in PR #33 on the test machine), which pushes more experts to the CPU and sl
 - [Speculative-decoding upside oracles before building a drafter](<../methodology/speculation-upside-oracle.md>)
 - [Prompt-lookup (n-gram) speculative drafting](<./prompt-lookup-ngram-drafting.md>)
 - [Equalize and round verify-token counts across data-parallel GPUs](<../multi-gpu/equalize-verify-tokens-across-dp-gpus.md>)
+- [On-GPU load-time Hadamard-32 Lloyd-Max quantization with asymmetric MoE w13/w2 precision (QH4 / QH25)](<../quant-weights/on-gpu-hadamard-lloyd-max-load-quant.md>)
+- [Verify-consensus singleton-tail MoE expert pruning (Swift routing)](<../moe/verify-consensus-singleton-tail-pruning.md>)
 
 <!-- END GENERATED REFERENCES -->

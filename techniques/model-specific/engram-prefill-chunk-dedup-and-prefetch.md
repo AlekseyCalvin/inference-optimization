@@ -15,16 +15,20 @@ hardware:
   - i7-12700K
   - 128 GB DDR4-3200
   - NVMe
+  - Apple M5 Ultra (80-core GPU, 512 GiB unified memory, Metal 4.1)
 hardware_features:
   - page cache
   - NVMe queue depth
   - host threads
+  - mmap(MADV_RANDOM)
+  - MTLSharedEvent
 model_features:
   - Engram n-gram embedding tables at layers 1 and 14
   - rows addressed by hashed token n-grams
   - per-layer n-gram embedding (PLE) table in Qwen-family models
 models:
   - DeepSeek-V4.1-Flash-1017
+  - DeepSeek-V4.1-Flash-1214
   - Qwen4-35B-A3B (Strata PLE variant)
 bottleneck: host RAM
 related:
@@ -50,6 +54,10 @@ projects:
     date: unknown
     result: "unmeasured here: next chunk's host-RAM PLE rows gathered on a background thread, PLE
       projections as two full-chunk GEMMs"
+  - project: dsx-metal
+    status: default
+    date: 2026-12-14
+    result: "Apple M5 Ultra (512 GiB), DeepSeek-V4.1-Flash-1214: 0.21 ms GPU Engram cost per decode step, 3,313.3 tok/s 4K cold prefill lossless and 3,139.6 tok/s 2K prefill --turbo, zero weight conversion"
 lineage:
   origin: Row dedup per chunk is original to dsx (project contributors, 2026-10-17). The chunk-start
     prefetch follows Project Maya's (Peasant Smith's) V4.1 prefill change, which gathers Engram rows
@@ -129,7 +137,10 @@ byte-identical.
 The dedup commit is part of FINDINGS section 5's prefill line: tensor-core attention for long chunks, deduplicated
 Engram reads, no host stalls before the expert stream and four staging buffers took 8K prefill from 478 to 508
 tok/s. The same idea on the AMD MI325X batched path (`489574c`, 2026-10-21) reads Engram rows on 256 I/O threads and
-fetches layer 14's table while layers 0-13 run.
+fetches layer 14's table while layers 0-13 run. On Apple M5 Ultra, `dsx-metal` (2026-12-14) maps the raw
+safetensors Engram shards directly with `mmap(MADV_RANDOM)`, performs 64-way radix deduplication on GCD threads, and
+synchronizes layer 1 and layer 14 independently via `MTLSharedEvent` with double-buffered next-chunk prefetch (`0.21 ms`
+GPU Engram cost at `M = 1`, `3,313.3 tok/s` 4K lossless prefill).
 
 ## Tradeoffs and pitfalls
 

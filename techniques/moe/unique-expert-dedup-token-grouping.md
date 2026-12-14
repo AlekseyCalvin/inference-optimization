@@ -14,18 +14,22 @@ hardware:
   - RTX 3090 (sm_86)
   - H200 (sm_90a)
   - AMD Instinct MI325X (gfx942)
+  - Apple M5 Ultra (80-core GPU, 512 GiB unified memory, Metal 4.1)
 hardware_features:
   - GDDR6X / HBM bandwidth
   - shared-memory histogram with atomics
   - device-side expert counts (CUDA-graph compatible)
+  - Metal indirect dispatch buffers
 model_features:
   - MoE top-8 of 256 routed experts
   - MoE top-6 of 256 (DeepSeek-V4.1-Flash)
+  - MoE top-6 of 384 (DeepSeek-V4.1-Flash-1214)
   - speculative verify of 5-16 positions
   - correlated routing between consecutive tokens
 models:
   - Qwen4-35B-A3B
   - DeepSeek-V4.1-Flash-1017
+  - DeepSeek-V4.1-Flash-1214
   - Muse Spark Open 816B-A42B NVFP4
 bottleneck: memory bandwidth
 related:
@@ -38,6 +42,8 @@ related:
   - adaptive-gpu-expert-cache
   - predictive-expert-prefetch
   - moe-expert-split-across-gpus
+  - verify-consensus-singleton-tail-pruning
+  - single-cacheline-half2-pair-lut-metal
 projects:
   - project: q4x
     status: default
@@ -54,6 +60,10 @@ projects:
     date: 2026-10-29
     result: Within-step grouping already the plan; cross-step expert caching ruled out because the judge
       uses fresh inputs per replay (unmeasured)
+  - project: dsx-metal
+    status: default
+    date: 2026-12-14
+    result: "Apple M5 Ultra, DeepSeek-V4.1-Flash-1214: fused top-k + dedup + singleton-tail Swift + Metal indirect dispatch drives M=2..12 verify (QH2 dedup 938.1 GB/s, QH3 dedup 715.1 GB/s, 145.6-149.4 tok/s --turbo); E-parallel w2 at M=1 (640 x topk TGs) gained 0.52 ms in isolation but lost net 0.11 ms end-to-end because 1-TG M=1 reduction on 1/80 cores cost +0.60 ms (reverted for M=1)"
 lineage:
   origin: Standard grouped-MoE practice (every grouped-GEMM MoE kernel sorts tokens by expert). In the
     project's projects it entered through DSX's on-device expert grouping in verify passes and was
@@ -132,6 +142,7 @@ missing from VRAM are computed on the CPU, which made speculative decoding a los
 | q4x | 256-token CSR prefill | landed in [revision omitted] with the SM86 tensor-core kernels (no isolated number) |
 | dsx (NVIDIA 2x3090 + CPU) | DeepSeek-V4.1-Flash, 6-token verify | 20.9 distinct experts per layer vs 6.0 for one token; verify of 2 tokens 55 ms (1.5 decode steps), 3 tokens ~70 ms, so speculation gains ~0-5% at best on that build |
 | dsx (MI325X) | 6-position verify | routed experts ~7-9 ms of an ~18 ms pass (~25 distinct experts per layer, 4x the bytes of one token, at ~2 TB/s); DSpark 1.2-1.7x over plain decode on most text |
+| dsx-metal (Apple M5 Ultra) | DeepSeek-V4.1-Flash-1214, M=2..12 verify, `QH25 + Swift 0.90` | fused `moe_gate_select_and_dedup` + indirect dispatch: 40L M=5 `QH2` dedup `938.1 GB/s` (5.03 ms), `QH3` dedup `715.1 GB/s` (4.62 ms); end-to-end 145.6 tok/s direct coding / 149.4 tok/s verify |
 
 The q4x unique counts count experts resident on the GPU doing the work (q4x splits each layer's experts between the
 two 3090s), so they are not directly comparable to the whole-model birthday estimate.
@@ -151,6 +162,7 @@ two 3090s), so they are not directly comparable to the whole-model birthday esti
   and can erase the speculative-decoding gain.
 - Measure the union on real drafted or real batched tokens. dsx-amd's first verify timing used 6 random tokens, which
   touched ~36 distinct experts per layer; real drafts touched ~25, and real consecutive tokens 20.9 on the NVIDIA build.
+- **E-parallel `w2` reduction trap at `M = 1` (`dsx-metal` negative result):** At `M = 1`, splitting `QH3` `w2` across `(640, topk)` threadgroups (one per expert) instead of looping over `topk` inside `640` TGs sped up `w2` itself from `1.91 ms (540 GB/s)` to `1.39 ms (742 GB/s)` in a standalone microbenchmark (`-0.52 ms`). However, end-to-end `M = 1` slowed from `11.64` to `11.75 ms`, because reducing the 6 per-expert outputs inside the fused `M = 1` hyper-connection epilogue (`1 TG` running on 1 of 80 GPU cores) read `6 x 10 KB` from memory and added `~0.60 ms` across 40 layers. Keep `M = 1` `w2` reduced in-register across all `640` TGs and reserve per-expert output buffers + fused reduction for `M >= 2`.
 - Hot experts with many tokens make the per-expert units unbalanced; pair grouping with a hot-expert split.
 
 <!-- BEGIN GENERATED REFERENCES -->
@@ -172,5 +184,7 @@ two 3090s), so they are not directly comparable to the whole-model birthday esti
 - [Adaptive GPU expert cache over a RAM copy of all experts](<./adaptive-gpu-expert-cache.md>)
 - [Predictive expert prefetch (next-layer pregate, next-token pattern tables)](<./predictive-expert-prefetch.md>)
 - [Expert-split MoE across GPUs with routing-frequency balance and disjoint expert caches](<./moe-expert-split-across-gpus.md>)
+- [Verify-consensus singleton-tail MoE expert pruning (Swift routing)](<./verify-consensus-singleton-tail-pruning.md>)
+- [Single-cacheline constant half2 pair LUT + FP16 dot / FP32 block accumulate on Apple Silicon Metal](<../quant-weights/single-cacheline-half2-pair-lut-metal.md>)
 
 <!-- END GENERATED REFERENCES -->

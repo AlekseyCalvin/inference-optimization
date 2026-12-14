@@ -15,15 +15,18 @@ hardware:
   - 8x H200 SXM (sm_90a)
   - H100/H200/B200/RTX 5090 (pocket-engine targets)
   - A100 (HybridSpec paper)
+  - Apple M5 Ultra (80-core GPU, 512 GiB unified memory, Metal 4.1)
 hardware_features:
   - CUDA graphs
   - CUDA graph conditional nodes
+  - online monotone EMA verify-cost table
 model_features:
   - DSpark draft head with confidence head
   - MTP draft probabilities
   - MoE expert union grows with verified tokens
 models:
   - DeepSeek-V4.1-Flash
+  - DeepSeek-V4.1-Flash-1214
   - Muse Spark Open 816B-A42B NVFP4
   - Qwen3.5 0.8B-9B
   - Qwen3.8-27B
@@ -52,6 +55,10 @@ projects:
     date: 2026-10-13
     result: unmeasured; literature says within 3% of best fixed k at low concurrency and avoids the
       high-concurrency loss
+  - project: dsx-metal
+    status: default
+    date: 2026-12-14
+    result: "Apple M5 Ultra, DeepSeek-V4.1-Flash-1214: online expected-tok/s optimizer over DSpark+Tree+N-gram sustained 100.0 tok/s lossless and 145.6 tok/s direct coding / 149.4 tok/s verify under --turbo; clamping ema_fwd[j] monotone non-decreasing fixed non-monotonicity traps on unvisited draft lengths"
 lineage:
   origin: "DeepSeek DeepInfer's confidence-scheduled verification (with DSpark); HybridSpec (arXiv
     2611.04055) and EVICT (arXiv 2605.00342) for the MoE expert-union cost term; vLLM #66612
@@ -144,6 +151,7 @@ No project has shipped the full per-step cost model. Recorded measurements and e
 | D-cut (literature) | high concurrency | 1.26x -> 1.65x; SGLang ragged infrastructure merged Jul 12 |
 | DSpark / vLLM blog (literature) | DeepSeek-V4 | global top-B within 3% of best fixed k at low concurrency; a fixed 7-token draft is 33% below no-spec at c=256 while adaptive holds |
 | vLLM (literature) | Qwen3.5, batch 64 | MTP1 / MTP2 at 0.86x / 0.81x of no-MTP, the failure this avoids |
+| dsx-metal (2026-12-14) | Apple M5 Ultra, DeepSeek-V4.1-Flash-1214, lossless & `--turbo` | shipped online monotone `ema_fwd[m]` expected-tok/s optimizer over DSpark + Tree + 11-token N-gram: 100.0 tok/s lossless, 145.6 tok/s direct coding / 149.4 tok/s verify `--turbo` |
 
 ## Tradeoffs and pitfalls
 
@@ -155,6 +163,7 @@ No project has shipped the full per-step cost model. Recorded measurements and e
 - Ragged per-request windows multiply graph shapes; key graphs on total tokens, or use conditional nodes.
   Others report illegal-memory faults during large decode-graph capture at TP8 with the SGLang ragged path.
 - With expert parallelism the busiest rank sets the step time, so a global union count underestimates cost.
+- **Unvisited EMA entries can become non-monotonic (`dsx-metal` pitfall):** When updating an online `ema_fwd[m]` curve per observed verify length `m`, if `m = 5` is updated upward (or downward) while unvisited `m = 6..12` still hold an older prior, the scheduler can falsely believe verifying 6 tokens is cheaper than verifying 5. Enforce monotone non-decreasing clamping across `ema_fwd[j]` after every observed `v_ms`, and scale the initial prior when switching between lossless and quantized (`--turbo`) modes.
 - At realistic classifier quality the saving can be too small to matter: Muse's estimate was 0.17 ms/cycle against
   a 0.4 ms bar.
 

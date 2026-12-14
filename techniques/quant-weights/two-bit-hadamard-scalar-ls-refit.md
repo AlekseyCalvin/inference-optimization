@@ -10,15 +10,19 @@ summary: Requantize NVFP4 decoder weights at load to uniform 2-bit levels {-3,-1
   10.30).
 hardware:
   - RTX 5090 (sm_120)
+  - Apple M5 Ultra (80-core GPU, 512 GiB unified memory, Metal 4.1)
 hardware_features:
   - dp4a
   - warp shuffles for 2-bit packing
   - FP8 E4M3 scales
+  - simdgroup fwht32_lane1
 model_features:
   - dense 33B decoder
   - NVFP4 checkpoint weights
+  - MXFP4 MoE experts (384 routed top-6)
 models:
   - Nanbeige4.3-33B
+  - DeepSeek-V4.1-Flash-1214
 bottleneck: memory bandwidth
 related:
   - hadamard-128-expert-rotation
@@ -28,12 +32,17 @@ related:
   - lloyd-fitted-scalar-codebook-experts
   - codebook-screening-gaussian-rd-bound
   - hessian-weighted-group-scale-refit
+  - on-gpu-hadamard-lloyd-max-load-quant
 projects:
   - project: other:nanbeige
     status: rejected
     date: 2026-10-25
     result: 78 tok/s decode but perplexity 41.74 and repetitive output (baseline 10.30), RTX 5090;
       replaced by a calibrated EXL3 trellis quant
+  - project: dsx-metal
+    status: experimental
+    date: 2026-12-14
+    result: "Apple M5 Ultra, 40L DeepSeek-V4.1-Flash-1214 MoE: uniform 2.50 bpw QH2 (172.42 GiB, 86.6 M=1 / 147.7 DSpark) still clipped English prose into telegraph fragments because 2-bit w2 injects noise directly into the residual; keeping w2 at 3.50 bpw QH3 while keeping w1/w3 at 2.50 bpw QH2 (qh25, 193.51 GiB) restored 100% fluent prose and clean code"
 lineage:
   origin: Reuse of dsx's Hadamard-rotation and scale-refit ideas (QuIP#-style incoherence processing),
     applied without calibration; the uncalibrated scalar recipe is the dsx-nanbeige Codex agent's
@@ -95,6 +104,13 @@ with KL against saved full-precision logits 0.061 vs 0.193 on a small sample. th
 default, and the session made it the local default (the tested revision on the `nanbeige` branch). These later perplexities
 come from a different measurement than the 10.30 baseline above, so compare them only with each other.
 
+A related ablation on sparse MoE (`dsx-metal`, Apple M5 Ultra, 40-layer `DeepSeek-V4.1-Flash-1214`, 2026-12-14)
+confirmed the same sensitivity specifically on MoE down-projections (`w2`): on-GPU 32-point Hadamard + 2-iteration
+least-squares Gaussian Lloyd-Max 2-bit (`QH2`, `2.50 bpw`) cut wired RAM to `172.42 GiB` (`86.6 tok/s` M=1,
+`147.7 tok/s` DSpark) but degraded English prose into clipped telegraph phrasing (`"We need answer. Need write Python..."`).
+Splitting precision asymmetrically — keeping `w1`/`w3` at `2.50 bpw` `QH2` while raising `w2` to `3.50 bpw` `QH3`
+(`QH25`, see [on-gpu-hadamard-lloyd-max-load-quant](<./on-gpu-hadamard-lloyd-max-load-quant.md>)) — restored fluent prose and bug-free coding at `193.51 GiB`.
+
 ## Tradeoffs and pitfalls
 
 - Uncalibrated 2-bit scalar quantization is far too lossy for a dense 33B model; a speed number from such a build is
@@ -118,5 +134,6 @@ come from a different measurement than the 10.30 baseline above, so compare them
 - [Lloyd-fitted 8-level / 4-level scalar codebooks for cold experts (cb3/cb2)](<./lloyd-fitted-scalar-codebook-experts.md>)
 - [Codebook screening on i.i.d. Gaussian MSE vs the rate-distortion bound](<./codebook-screening-gaussian-rd-bound.md>)
 - [Hessian-weighted least-squares scale refit after GPTQ/LDLQ](<../quant-calibration/hessian-weighted-group-scale-refit.md>)
+- [On-GPU load-time Hadamard-32 Lloyd-Max quantization with asymmetric MoE w13/w2 precision (QH4 / QH25)](<./on-gpu-hadamard-lloyd-max-load-quant.md>)
 
 <!-- END GENERATED REFERENCES -->

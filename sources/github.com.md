@@ -1822,6 +1822,12 @@ sources:
     metadata_url: https://github.com/johnfink8/sfnx
     description: CUDA engine that splits every layer of a production quality MoE LLM across three PCIe
       V100 cards delivering 382 tok/s on a used $1,800 box.
+  - url: https://github.com/jy-yuan/KIVI
+    title: jy-yuan/KIVI
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/jy-yuan/KIVI
+    description: "[ICML 2024] KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache"
   - url: https://github.com/kacper-daftcode/blackwell-isa
     title: kacper-daftcode/blackwell-isa
     kind: repository

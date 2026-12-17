@@ -10,10 +10,13 @@ summary: Before designing kernels for a box, microbenchmark its fixed costs (emp
   and on a stream, per-node and per-boundary cost, dependent-load latency, fences and flags, cluster
   residency) and its achievable rates (host RAM, H2D, PCIe, HBM by transfer size and bytes in
   flight, L2->SM, tensor peaks), and use that table as the inputs of every cost model and design
-  rule.
+  rule. On 3x MI50 (gfx906) the same suite put a stream launch at 2.02 us against 0.83 us for the
+  same node in a HIP graph, yet removing 800 launches made the token 1.28% slower and 36 fused nodes
+  measured 0.00 ms - the table prices launches, it does not predict that removing them pays.
 hardware:
   - 2x RTX 3090 + i7-12700K + 128 GB DDR4 (the test machine)
   - MI325X (gfx942)
+  - 3x AMD Instinct MI50 (gfx906, wave64, 32 GB VRAM), no peer-to-peer
   - H200 (sm_90a)
   - H100 (sm_90)
   - RTX 5090 (sm_120a)
@@ -36,6 +39,7 @@ model_features: []
 models:
   - DeepSeek-V4.1-Flash-1017
   - Muse Spark challenge model
+  - GLM-5.3-Flash (IQ2_S tier)
 bottleneck: latency/launch
 related:
   - roofline-bytes-per-token-decode-model
@@ -49,6 +53,8 @@ related:
   - pdl-chain-vs-megakernel
   - hand-sass-headroom-gate
   - step-decomposition-vs-floors
+  - decode-small-kernel-fusion-sweep
+  - in-house-persistent-megakernel-attempts
 projects:
   - project: dsx
     status: default
@@ -72,6 +78,43 @@ projects:
     date: 2026-10-21
     result: "V100: HBM 868 GB/s, NVLink 48.5 / 24.3 / 10 GB/s by link count, NCCL 64 KB all-reduce 56
       us, graph node 0.9 us, NVLink flag one way 1.0-1.26 us"
+  - project: other:project-maya
+    status: default
+    date: 2026-11-23
+    result: "3x MI50: launch gap 11.0 us at 60x512, 11.1 at 60x256, 11.7 us at 120x256 - it does not
+      scale with the grid; 3 launches against 1 cost 1.3 us; 24 empty nodes inserted into a graph
+      left a 22.43 ms window at a delta of +-0.1-0.2 ms; all launch cost <= 0.4% of the window, not
+      4.4%, and the HC chain cost 2.13 ms per card, not 4.25"
+  - project: other:project-maya
+    status: experimental
+    date: 2026-12-04
+    result: "3x MI50 wait kernel: 2.02 us per stream launch of which 81% is start, body 18
+      instructions / 0.06 us, 41.98 of 42 calls empty; the same node in a HIP graph costs 0.83 us
+      instead of 2.02. Fusing wait and fetch moved 32.626 -> 32.591 ms (-0.107%, phase -11.7%),
+      bit-identical"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-03
+    result: "3x MI50, 800 fewer launches per identical request (40,834 -> 40,034): host submission
+      0.803/0.879 -> 0.527/0.524 ms = 7.0 us per launch and the draft round 13.043/13.222 ->
+      12.790/12.762 ms (-2.71%), yet the end-to-end token went 22.912/22.099 -> 22.208/23.376 ms
+      (+1.28%) and the round 56.72 -> 56.78 ms (+0.10%) - the draft runs in the shadow of the trunk"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-05
+    result: "3x MI50: the driver cost is not the recipe. Sinkhorn in block 0 moved AR 33.728 -> 33.699
+      ms (-0.09%, neutral), production -1.13% and -0.56% in two builds with a paired median of
+      -0.76% (9/10 pairs negative); the same fusion at prefill gave +0.20% at 8k (291.4 -> 290.8
+      t/s) and +0.03% at 32k (343.7 -> 343.6 t/s)"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-08
+    result: "3x MI50 wait-kernel grid: 8x256 -> 8x512 / 16x256 moved the synthetic wait from 38.56 to
+      26.08 ms and from 38.24 to 25.76 ms (8x256 28.96 / 28.80, control 38.40 / 38.08; a 30 us host
+      delay 115.36 -> 102.72 and 106.24 -> 103.20 ms), but end-to-end it was -0.114% (5/6 negative,
+      t = -2.47) in one build and +0.061% (4/6 positive, t = +2.21) in the other: transfer from the
+      synthetic to the pillar was 0%. The atom that feeds it did move 0.898 -> 0.804 ms/token
+      (-10.5%)"
 lineage:
   origin: "Original measurements in each project. Competitor tables credited separately: alygg77's
     H200_MEASURED_FACTS.md (with numbers from other OKC teams: lee101, infraax, chenwainuo),
@@ -83,6 +126,8 @@ lineage:
     - Muse Dev 6
     - sass-gemm agent
     - Volta Main session
+    - "@Bman0815 (Project Maya 3x MI50 measurements)"
+    - DeepSeek V4.1 Flash (1017), entry drafting from measured data
     - alygg77
     - lee101
     - infraax
@@ -106,6 +151,7 @@ lineage:
     - https://arxiv.org/abs/2507.10789
     - https://github.com/AshishKumar4/open-kernel-challenge
     - https://github.com/alygg77/okc-muse-spark-kernels
+    - https://github.com/mw00/project-maya
 ---
 
 ## What it does
@@ -116,6 +162,10 @@ design doc, and the per-token cost model ([roofline-bytes-per-token-decode-model
 from that table instead of from datasheet numbers. The table answers questions such as: is a graph of 500 small
 kernels affordable, should a reduction across CTAs push or pull, how many bytes per SM must be in flight to reach
 peak HBM bandwidth, and does the host arena need hugepages.
+
+The table prices costs; it does not decide what to build. On 3x MI50 the same suite produced a clean launch and
+node table - and then three separate fusions that the table said were affordable measured between -0.11% and 0.00%,
+while 800 removed launches made the token slower. A fixed-cost table is the input to a decision, not the decision.
 
 ## How it works
 
@@ -150,6 +200,25 @@ Each number is used. Examples from the projects:
 | RTX 5090 MXFP8 256x128 tile needs about 11.9 B/clk/SM, TMA delivers about 12.4 | MXFP8 large-M GEMM is at the TMA limit; SASS cannot help ([hand-sass-headroom-gate](<./hand-sass-headroom-gate.md>)) |
 | V100 cudaMemcpyPeer small copy about 8 us, in-kernel NVLink flag about 1 us one way | multi-GPU sync uses in-kernel peer stores, not copies |
 
+### The 3x MI50 block (gfx906, HIP, no peer-to-peer)
+
+The third AMD box was probed for the same constants, because the engine there runs a three-stage layer split with a
+CPU expert lane, and every launch and every graph node sits on a critical path that is only about 20 ms long. Four
+probes were enough to close the launch-fusion question:
+
+1. **Stream launch and graph node, same kernel.** A wait kernel on the stream costs **2.02 us per launch**, of which
+   **81%** is the start; its body is **18 instructions / 0.06 us**, and it was empty in **41.98 of 42 calls**. The same
+   node captured in a HIP graph costs **0.83 us instead of 2.02 us**. The graph is the cheaper launch, by 1.19 us.
+2. **Host submission on a real request.** Removing **800 launches** from an identical request (**40,834 -> 40,034**)
+   took host submission from **0.803/0.879 ms to 0.527/0.524 ms**, i.e. **7.0 us per launch** of host time.
+3. **Gap versus grid.** The launch gap measured **11.0 us at 60x512, 11.1 us at 60x256 and 11.7 us at 120x256** - it
+   does not scale with the grid, it is a floor. **Three launches against one cost 1.3 us**, not three times the gap.
+4. **An empty node in the real graph.** Inserting **24 empty nodes** into the production graph left the window at
+   **22.43 ms with a delta of +-0.1-0.2 ms**. Twenty-four boundaries were worth less than the measurement noise.
+
+From those four, the rules for this box: **all launch costs are <= 0.4% of the window, not 4.4%**, and the
+hyper-connection chain that had been budgeted at 4.25 ms actually costs **2.13 ms per card**.
+
 ## Why it fits the hardware and the model
 
 Batch-1 and small-batch decode on these models is a chain of hundreds of microsecond-scale kernels. A
@@ -158,6 +227,11 @@ layer x 40 layers x 1.5-2.5 us of fixed cost, so the fixed costs are the same or
 decode layer one microsecond was worth 0.194% of the d1s board score. At that scale, datasheet bandwidths and
 launch costs are off by enough to change the design: H200's read ceiling depends on transfer size (66 MiB 3.63-3.81
 TB/s, 512 MiB 4.52 TB/s), and the GPU runs about 1.5 GHz under tensor load against 1,980 MHz reported.
+
+On gfx906 the fixed costs are small in absolute terms and the per-token budget is large enough that they vanish:
+a 20 ms token leaves 0.4% for 24 nodes. The same table on that box says the opposite of "fuse the launches" - it
+says the kernel body and its grid shape are the only affordable targets, which is what the measurements below
+found.
 
 ## Results
 
@@ -217,11 +291,43 @@ kernel of 640/5,000 blocks 1.8/7.9 us; dependent load 145 ns (L2) and 285 ns (DR
 (neighbours), 1.26 us (routed far quad); 7.2 MB stream 10.4 us (690 GB/s); per-SM L2 read about 20-24 B/cycle;
 m8n8k4 f32 dependent chain 15 cycles, throughput one per about 3.1 cycles per SM.
 
+**3x MI50 (gfx906, 2026-11-23 to 12-09).** Three cards with no peer-to-peer, HIP runtime, three-stage layer split,
+DFlash2 drafter and a CPU expert lane; GLM-5.3-Flash IQ2_S, one pillar prompt, 200 answer tokens, temperature 0.
+
+| Fixed cost | Measured | Note |
+|---|---|---|
+| stream launch of a wait kernel | 2.02 us | 81% of it is start; body 18 instructions / 0.06 us; empty in 41.98 of 42 calls |
+| the same node in a HIP graph | 0.83 us | against 2.02 us on a stream |
+| host submission | 7.0 us per launch | 40,834 -> 40,034 launches moved submission 0.803/0.879 -> 0.527/0.524 ms |
+| launch gap vs grid | 11.0 / 11.1 / 11.7 us | 60x512 / 60x256 / 120x256 - a floor, not a per-CTA cost |
+| extra launch | 1.3 us | three launches against one |
+| 24 empty nodes in the production graph | delta +-0.1-0.2 ms | window 22.43 ms |
+| hyper-connection chain per card | 2.13 ms | the budget had assumed 4.25 ms |
+
+| Lever priced with the table | Conditions | Result |
+|---|---|---|
+| fusing wait and fetch (moe_wait) | 3x MI50, production path | 32.626 -> 32.591 ms (-0.107%, phase -11.7%), bit-identical |
+| 36 fused GDN nodes (conv+ab+z, 6 -> 5 nodes) | 8 interleaved runs | 36 saved nodes = 0.00 ms; fuse -0.02 ms, split +-0.12 ms; GDN 5.64 ms against a < 4.9 ms target |
+| hyper-connection fuse on gfx906 | `qfuse_hc` one build | 48.87 -> 48.87 ms - the path only exists on gfx12, so the lever is void here |
+| Sinkhorn in block 0 | AR and two production builds | AR 33.728 -> 33.699 ms (-0.09%); production -1.13% / -0.56%, paired median -0.76% (9/10) |
+| the same fusion at prefill | 8k and 32k prompts | +0.20% at 8k (291.4 -> 290.8 t/s), +0.03% at 32k (343.7 -> 343.6 t/s) |
+| graph replay against eager | 2 rounds, 825-830 nodes per token per card | eager 42.45 -> 44.30 t/s (+4.36%), -0.98 ms/token, busy 87 -> 71%, 8.9 ms capture |
+| wait-kernel grid 8x256 -> 8x512 / 16x256 | synthetic plus end-to-end | synthetic 38.56 -> 26.08 and 38.24 -> 25.76 ms; end-to-end -0.114% and +0.061% |
+| hc3 DPP/swizzle butterfly | 54,000 dispatches per arm | 18.40 -> 16.80 us per call (-8.7%), 90 calls per token 1.656 -> 1.512 ms, AR 32.743 -> 32.508 ms (-0.64%) |
+| hc3 load overlap | 6 interleaved runs x 200 starts | 14.720 -> 14.240 us per call, paired median -0.480 us (n = 2394), projection -0.043 ms/token (-0.14%) |
+
 **What the tables predicted, and where they missed.** dsx-amd's roofline from its table estimated 3.5-4.5 ms/token
 (220-280 tok/s) for DeepSeek-V4.1-Flash on one MI325X. The engine reached 8.8-9.1 ms/token (110-114 tok/s), because
 each of about 540 kernels cost 10-25 us instead of about 5: the small kernels with dependent memory and cross-lane
 steps ran with too few waves to hide latency. Volta's table showed the single-session step (about 29 ms) was almost
 all fixed cost, which set what could be removed.
+
+On gfx906 the table was right and the inference from it was wrong. Launches and nodes were cheap, exactly as
+measured, and every fusion that only removed them landed between -0.11% and 0.00%: 800 launches off an identical
+request made the token 1.28% *slower*, 36 nodes off the GDN chain measured 0.00 ms, and `qfuse_hc` was a 48.87 ->
+48.87 ms no-op because the path does not exist on the architecture. What did move was inside a kernel - a grid
+shape (8x256 -> 8x512) took 12 ms off a synthetic wait, and a load-overlap rewrite took 0.48 us off an hc3 call -
+and even those transferred to the token at -0.114% and -0.14% at best.
 
 ## Tradeoffs and pitfalls
 
@@ -237,6 +343,23 @@ all fixed cost, which set what could be removed.
   limit with each number (see `gpu-power-cap-throttles-microbenchmarks`).
 - **Competitor tables need provenance.** Numbers copied from other teams' repos are labelled with their source and
   were not all re-measured here.
+- **A launch gap is a floor, not a per-CTA cost.** On gfx906 the gap measured 11.0 us at 60x512, 11.1 at 60x256 and
+  11.7 at 120x256, and three launches cost 1.3 us more than one. A model that multiplies the gap by the node count
+  over-counts by the factor it is usually used with.
+- **Cheap launches do not make fusion profitable.** 24 empty nodes cost +-0.1-0.2 ms in a 22.43 ms window, 36 nodes
+  measured 0.00 ms, and 800 launches removed made the request 1.28% slower. Price the work a fusion adds, and check
+  that the removed launches were on the critical path at all.
+- **The host is not the limit even at 7.0 us per launch.** Host submission was 0.803/0.879 ms for 40,834 launches and
+  0.527/0.524 ms for 40,034 - real, measurable, and invisible in the token because the submission ran ahead of the
+  GPU. Measure submission and wall time separately.
+- **A synthetic is not a transfer.** The wait-kernel grid change cut the synthetic by a third (38.56 -> 26.08 ms) and
+  moved the token by -0.114% in one build and +0.061% in the next. If the synthetic does not share the resource that
+  binds the real path, its gain is not a gain.
+- **A no-op can look like a result.** `qfuse_hc` printed 48.87 -> 48.87 ms because the path is compiled only for
+  gfx12. Check that the flag has a binding site on the target architecture before booking its delta.
+- **Graph versus eager is a cost question, not a religion.** On this box replaying 825-830 nodes per token per card
+  lost 4.36% to eager (busy 87 -> 71%, 8.9 ms capture), because the node cost was small but the capture and replay
+  overhead was not free at that node count.
 
 <!-- BEGIN GENERATED REFERENCES -->
 
@@ -251,6 +374,7 @@ all fixed cost, which set what could be removed.
 - [Dissecting the NVIDIA Blackwell Architecture with Microbenchmarks](<https://arxiv.org/abs/2507.10789>)
 - [AshishKumar4/open-kernel-challenge](<https://github.com/AshishKumar4/open-kernel-challenge>)
 - [alygg77/okc-muse-spark-kernels](<https://github.com/alygg77/okc-muse-spark-kernels>)
+- [mw00/project-maya](<https://github.com/mw00/project-maya>)
 
 ## Related techniques
 
@@ -265,5 +389,7 @@ all fixed cost, which set what could be removed.
 - [PDL-chained kernels in a graph instead of a persistent megakernel](<../launch-fusion/pdl-chain-vs-megakernel.md>)
 - [Headroom gate before hand-SASS work](<./hand-sass-headroom-gate.md>)
 - [Whole-step critical-path decomposition against per-op floors](<./step-decomposition-vs-floors.md>)
+- [Profile-driven fusion of small decode glue kernels](<../launch-fusion/decode-small-kernel-fusion-sweep.md>)
+- [Home-built persistent megakernels with grid barriers (mostly rejected)](<../launch-fusion/in-house-persistent-megakernel-attempts.md>)
 
 <!-- END GENERATED REFERENCES -->

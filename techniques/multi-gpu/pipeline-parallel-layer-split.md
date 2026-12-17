@@ -14,13 +14,18 @@ summary: Give each GPU a contiguous block of layers and pass only the hidden sta
   3x MI50 with no P2P the same split measured 31.779 ms per token on the AR path - 13.5% slower than
   a width-split expert layout at 27.474 - yet with the DFlash2 drafter it reached 19.72 ms per token
   (50.7 t/s) because its verify window can be pipelined against the CPU-lane answer, which the
-  expert-split window cannot.
+  expert-split window cannot. The cut itself was then swept on that box - the asymmetric 16/16/13
+  gained 0.177% on the AR path and lost 0.9% at the 70 GB tier and 5.3% on the production path,
+  15/31 lost 0.085-0.413% of decode and 0.70-1.33% of prefill, and the auto planner's 17/14/14 read
+  31.738 ms against 31.654 ms for the hand cut - the links are PCIe 3.0 x8, so placement cannot buy
+  bandwidth.
 hardware:
   - "2x RTX 3090 (sm_86): GPU0 PCIe 4.0 x16, GPU1 PCIe 3.0 x4 via chipset, no P2P/NVLink"
   - 3x Tesla V100-16GB
   - RTX 5080 + RTX 3090
   - 2x-4x RTX 3090
   - 3x AMD Instinct MI50 (gfx906, wave64, 32 GB VRAM), no peer-to-peer
+  - 3x MI50 on a Broadwell-EP X99-A box, PCIe 3.0, card 0 trained at 8.0 GT/s x8
   - host with 256 GB RAM and a RAM disk for the active pack
   - various AMD/Intel pairs (Strata)
   - "3x-4x GTX TITAN X (Maxwell, sm_52) over dual-PLX PCIe 3.0 x16 (P2P OK)"
@@ -95,7 +100,7 @@ projects:
     status: default
     date: 2026-12-10
     result: "Production path with the DFlash2 drafter, 200 answer tokens at temperature 0 - 19.72
-      ms per token = 50.7 t/s, 12.06 ms faster than the same layout's AR path; 10,286 VRAM slots
+      ms per token = 50.7 t/s, against 31.78 ms for the same layout's AR path; 10,286 VRAM slots
       across the three stages plus 2,544 in the RAM tier, 0.07 RAM fetches per token"
   - project: other:project-maya
     status: experimental
@@ -109,6 +114,65 @@ projects:
     result: "Shrinking the tier from 96 to 70 GB costs 1.98 ms per token (6.1%) and drops the hit
       rate from 98.07% to 92.3%; at 60 GB the fetch count is 2.40 per token (2.06 ms), so the
       capacity saving is paid on every token"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-05
+    result: "asymmetric cut for the card behind the x8 link: 16/16/13 gained 0.177% on the AR path at
+      the 25 GB tier (31,502 / 31,492 against 31,546 / 31,560 ms) but lost 0.9% at the 70 GB tier
+      (35,076 / 35,114 against 34,526 / 35,038 ms) and 5.3% on the production path with the drafter at
+      equal acceptance (21,863 against 23,019 ms, acceptance 1,435 in both arms); 13/16/16 lost 1.0%
+      at tier 25 and 2.5% at tier 70 and raised fetches from 0.62 to 4.08 per token"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-09
+    result: "15/31 against 15/30 (one layer from the weakest stage to the middle one): decode +0.085 /
+      +0.413% (31,647 / 31,661 against 31,674 / 31,792 ms) and prefill +0.70 / +1.33% (25,478 / 25,546
+      against 25,655 / 25,885 s); the receiving stage ends with 191-233 instead of 222-249 slots"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-09
+    result: "the planner's automatic cut: it chose 17/14/14 and predicted 11.0 ms per token, measured
+      31.738 ms [31,677-31,884] against 31.654 ms for 15/30 - the ranking was right, the absolute
+      level was off by a factor of 2.9"
+  - project: other:project-maya
+    status: default
+    date: 2026-12-10
+    result: "link audit of the box: card 0 reports 63.008 Gb/s available, limited by 8.0 GT/s PCIe x8,
+      and the box is PCIe 3.0 - so 31.5 GB/s never existed and every placement argument that assumed
+      a Gen4 x16 link (21% of it) was arguing about a link the box does not have"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-08
+    result: "publish rate for T>=512: 33.55 MB in 5.13 ms = 6.56 GB/s for 3 members and 4.69 ms =
+      7.15 GB/s for 1; no arm left the band (G=60 -0.03%, 1024 threads +0.2%), so the copy engine is
+      at the link and the publish is not a tuning target"
+  - project: other:project-maya
+    status: default
+    date: 2026-12-03
+    result: "idle power policy DPM auto: 71.22 -> 56.87 W (-20.1%), stable over 10 min with a return
+      in under 0.2 s, at -0.3% on the pillar (spread); the 40 W target is not reachable (sclk
+      925 MHz, socclk 971)"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-03
+    result: "undervolt through the 1,730-byte soft power-play table: 831 mV in every arm (original
+      831, SsCurve -0.045 831, qAvfsGb -0.040 831, +0.150 831, teardown 818) against a detection limit
+      of 13 mV at sclk 1369-1432 - the table is writable, the voltage is not"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-05
+    result: "Two stages instead of three: 3 stages (15/30) 31.454 ms against 2 stages (22) 41.017 ms
+      = +9.562 ms (+30.40%, 12/12), hit 98.21% -> 91.82%, fetches 0.01 -> 2.25 per token; raising the
+      two-stage RAM tier to 49 GB brought it to 35.962 ms (4.21 -> 0.01 reads/token) and still +14.3%.
+      Power 560 W = 17.63 J/token for three cards against 409 W = 16.78 J/token for two"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-09
+    result: "SPLIT 15/31 against 15/30 (one layer from the second to the third card): AR 31.647/31.661
+      -> 31.674/31.792 ms (+0.085% / +0.413%), prefill wall 25.478/25.546 -> 25.655/25.885 s
+      (+0.70 / +1.33%); -1.049/-932 ms on the second card and +808/+948 ms on the first. Five
+      placements measured 26.47 / 25.51 / 26.32 / 26.31 / 25.77 s and the balanced 15/15/15 was also
+      the fastest"
 lineage:
   origin: Pipeline (layer) parallelism is a long-standing general technique (GPipe/Megatron-style
     layer partitioning). The q4x PP2 mode and the M=1 vs verify topology analysis are original to
@@ -195,7 +259,7 @@ The AR path of this layout is **31.779 ms per token** (6 process starts, 0.39% s
 serialises the three stages at batch 1 while the width split keeps all cards busy on every layer.
 
 With the DFlash2 drafter the ranking reverses. The production path - one short prompt, 200 answer
-tokens at temperature 0 - measured **19.72 ms per token = 50.7 t/s**, i.e. **12.06 ms faster** than
+tokens at temperature 0 - measured **19.72 ms per token = 50.7 t/s**, i.e. clearly faster than
 its own AR path and 14.2 ms faster than the same drafter in a width-split window (33.95 ms). The
 reason is the window, not the GEMM: in the layer split the verify window is pipelined, overlaps the
 CPU-lane answer of the other group and cancels queued rows after a failed draft (`c(3) = 1.78`
@@ -211,6 +275,91 @@ measures 0.391 ms in isolation. Shrinking the tier from 96 to 70 GB costs 1.98 m
 and drops the hit rate from 98.07% to 92.3%; at a 60 GB tier the fetch count is 2.40 per token
 (2.06 ms). A 30 GB pool (8,935 slots) needs 11.12 fetches per token and 10.85 ms of fetch plus
 collective wait, 29% to 55% of the GPU stream; the hit rate at that size was not measured.
+
+**Prefill crossings.** In prefill, a contiguous split crosses PCIe once per GPU boundary per chunk. Strata's 3x V100
+setup (12/14/14) crosses twice per forward for a 4,096-token chunk, where q4x's expert split paid a round trip
+per layer per chunk. q4x answered by making prefill chunks larger (cutting round trips from 640 to 80) rather than
+switching to PP for prefill.
+
+### Variant D - where to cut when the links are unequal (3x MI50)
+
+Three cards, one of them behind an x8 link, invite the guess that the half-attached card should get fewer layers. Two
+cuts were built and measured against the hand cut 15/15/15.
+
+**16/16/13 (asymmetric, fewer layers on the x8 card).** On the AR path at the 25 GB tier it measured 31,502 / 31,492
+ms against 31,546 / 31,560 ms - a gain of 0.177% median. At the 70 GB tier the same cut read 35,076 / 35,114 ms
+against 34,526 / 35,038 ms, +0.904% median, and on the production path with the drafter at equal acceptance
+(1,435 in both arms) 21,863 against 23,019 ms = 5.3% slower. The mirror cut 13/16/16 lost 1.0% at tier 25 and 2.5%
+at tier 70 and raised the fetch share from 0.62 to 4.08 per token (a factor of 6.6).
+
+The mechanism is capacity, not the link. Moving a layer off a card changes its slot count (10,388 -> 9,966 ->
+9,334) while the RAM tier stays fixed, so the misses move to the host, and the host lane is the thing that is not
+overlapped. A cut that looks like a link optimisation is a capacity trade.
+
+**15/31 (one layer from the weakest stage to the middle one).** Decode 31,647 / 31,661 ms against 31,674 / 31,792 ms
+= +0.085% / +0.413%; prefill 25,478 / 25,546 s against 25,655 / 25,885 s = +0.70% / +1.33%. The receiving stage ends
+with 191-233 instead of 222-249 slots, so the wall moves with the layer - handing work to a stage that then has less
+room for experts buys nothing.
+
+**The automatic planner.** It chose 17/14/14 and predicted 11.0 ms per token; the measurement was 31.738 ms
+[31,677-31,884] against 31,654 ms for 15/30. The ranking direction was right - its preferred layout was marginally
+better - but the absolute level was off by a factor of 2.9, so its prediction cannot be used as a target, only as a
+tie-break between layouts that were already measured.
+
+**The link itself.** The box is PCIe 3.0. Card 0 reports `63.008 Gb/s available, limited by 8.0 GT/s PCIe x8`, and the
+copy lane measures 6.5-7.2 GB/s per link, which is 21% of a PCIe 4.0 x16 link. The 31.5 GB/s figure that several
+placement arguments assumed never existed on this machine. Any placement model has to be fed `LnkSta`, not the
+slot's nominal width.
+
+### The box's other knobs (measured, and not a substitute for the link)
+
+**Publish rate at T>=512.** Publishing a TP step measured 33.55 MB in 5.13 ms = 6.56 GB/s for 3 members, and 4.69 ms
+= 7.15 GB/s for 1 member. No arm left the band (G=60 -0.03%, 1024 threads +0.2%), so the publish is already at the
+link rate and is not a tuning target - the same conclusion as the split sweeps, from the other direction.
+
+**Idle power.** Setting the DPM policy to `auto` moved idle draw from 71.22 to 56.87 W (-20.1%), stable over 10 min
+with a return in under 0.2 s, and cost -0.3% on the pillar (inside the spread). The 40 W target is not reachable:
+the card sits at sclk 925 MHz and socclk 971. This is an idle policy, not a decode lever.
+
+**Undervolt.** Writing `vddgfx` through the 1,730-byte soft power-play table left 831 mV in every arm - original 831,
+SsCurve -0.045 831, qAvfsGb -0.040 831, +0.150 831, and 818 after teardown - against a detection limit of 13 mV at
+sclk 1369-1432. The table is writable; the voltage is not. A split that is link-bound cannot be rescued by a clock or
+voltage knob on this box.
+
+### Variant E - where the cuts go on three stages (and why the card count is the lever)
+
+Once the split exists, the cut position is the next knob, and four attempts to beat the automatic one
+all came back flat or negative on the same 45-layer model.
+
+**Explicit K instead of auto.** `--layer-split K` is build-free (about 0.5 ms of load time per
+layer) and the load-time estimate put a ceiling of 1.5-4.6% on the axis. Four interleaved rounds
+(Latin square, AR only) measured auto **22.050 ms (45.35 t/s)**, explicit 24 **22.148 (45.15)**,
+K=25 **22.396 (+1.12%)** and K=26 **22.360 (+0.95%)**, with prefill **-1.9% / -4.6%**. Auto was
+already the best cut, so the axis is closed.
+
+**The draw hypothesis.** Eight byte-identical automatic starts - every one printed K=24, every one
+predicted 33.6 ms, every one probed 12.7 GB/s and every one allocated 12,288 slots - still spread
+over **21.008-21.416 ms = 1.93%**. That looked like an unlucky placement draw, so the probe was
+fixed: the spread stayed at **1.51%**, slow draws came **1/6 against 9/20** (Fisher p=0.35), and the
+hypothesis died. K=23 measured **-0.37%**, K=25 **+0.26%**; prefill K=23 **-6.3%** (12,800 slots),
+K=25 **-2.0%** (11,776), K=24 **963.8-966.0**. All arms were bit-equal (4/4 full hash, 24/24 canon),
+so the spread was not a different graph.
+
+**Two stages instead of three.** Dropping the third card is the largest placement change available.
+Three stages (15/30) measured **31.454 ms** (p10 31.430 / p90 31.499, n=12, spread 0.35%, hit
+98.21%, 0.01 fetches/token); two stages (22 on two cards) measured **41.017 ms** (p90 41.065,
+spread 0.30%, hit 91.82%, 2.25 fetches/token), i.e. **+9.562 ms (+30.40%, 12/12)**. Raising the
+two-stage RAM tier to 49 GB recovered most of the misses (**4.21 -> 0.01 reads/token**) and brought
+it to **35.962 ms**, which is still **+14.3%**. The third card also costs power: **560 W = 17.63
+J/token** for three cards against **409 W = 16.78 J/token** for two, and it pays for itself only
+because the drafter needs its stage.
+
+**One layer from the second to the third card.** SPLIT 15,30 -> 15,31: AR **31.647/31.661 ->
+31.674/31.792 ms** (+0.085% / +0.413%) and prefill wall **25.478/25.546 -> 25.655/25.885 s**
+(+0.70 / +1.33%), with **-1.049/-932 ms on the second card** and **+808/+948 ms on the first** - the
+wall was the first card, not the second. Five placements measured **26.47 / 25.51 / 26.32 / 26.31 /
+25.77 s** for 14/16/15, 15/15/15, 16/14/15, 15/14/16 and 15/16/14, so the balanced cut was also the
+fastest and the axis is closed.
 
 **Prefill crossings.** In prefill, a contiguous split crosses PCIe once per GPU boundary per chunk. Strata's 3x V100
 setup (12/14/14 layers) crosses twice per forward for a 4,096-token chunk, where q4x's expert split paid a round trip
@@ -263,7 +412,7 @@ Strata (third-party, from its MULTI_GPU.md):
 | 3x V100-16GB, Qwen4-35B Q4_K_M, 12/14/14 | prefill 2,550-2,626 tok/s at 4K, 6,327 tok/s at 94K |
 | alesha-pro, 4x RTX 3090 | second card +31-38% decode; cards 3-4 add only prefill; using extra cards as expert helpers instead was 25-30% slower (engine 0.1.40) |
 
-maya (3x MI50, gfx906, no P2P, GLM-5.3-Flash IQ2_S, layers 15/15/15):
+maya (3x MI50, gfx906, no P2P, GLM-5.3-Flash IQ2_S, cuts as named):
 
 | variant | conditions | result |
 |---|---|---|
@@ -273,6 +422,14 @@ maya (3x MI50, gfx906, no P2P, GLM-5.3-Flash IQ2_S, layers 15/15/15):
 | tier 96 -> 70 GB | fixed RAM tier, production path | 24.67 -> 26.65 ms, hit 98.07 -> 92.3%, cost 1.98 ms |
 | tier 60 GB | fixed RAM tier | 2.40 fetches/token = 2.06 ms of fetch time |
 | tier 30 GB pool | 8,935 slots | 11.12 fetches/token, 10.85 ms fetch + collective wait (29-55% of the GPU stream); hit rate not measured |
+| 16/16/13, tier 25 | AR path, 2 rounds | 31,502 / 31,492 vs 31,546 / 31,560 ms, -0.177% median |
+| 16/16/13, tier 70 | AR path, 2 rounds | 35,076 / 35,114 vs 34,526 / 35,038 ms, +0.904% median |
+| 16/16/13, production | drafter, equal acceptance 1,435 | 21,863 vs 23,019 ms = 5.3% slower |
+| 13/16/16 | tier 25 / tier 70 | +1.0% / +2.5%; fetches 0.62 -> 4.08 per token |
+| 15/31 | AR + prefill, 2 rounds | decode 31,647 / 31,661 vs 31,674 / 31,792 ms (+0.085 / +0.413%); prefill 25,478 / 25,546 vs 25,655 / 25,885 s (+0.70 / +1.33%) |
+| auto cut | planner 17/14/14, predicted 11.0 ms | 31.738 ms [31,677-31,884] vs 31,654 ms for 15/30 |
+| link audit | `LnkSta` and copy lane | 63.008 Gb/s available, limited by 8.0 GT/s x8; 6.5-7.2 GB/s per link |
+| stages: three vs two | A 15/30 on three cards, B 22 on two, n=12 | 31.454 against 41.017 ms = +9.562 ms (+30.40%, 12/12); B at RAM_GB=49 35.962 ms (+14.3%); 560 W / 17.63 J/token against 409 W / 16.78 J/token |
 
 2x RTX 3090 (`sm_86`, dedicated PCIe 3.0 x16 CPU root ports `PHB`, 370 W), `Qwen4-35B-A3B` topology comparison (`llama.cpp` `-sm layer` vs `-sm tensor` vs 2x independent `Project Maya` replicas):
 
@@ -310,6 +467,22 @@ maya (3x MI50, gfx906, no P2P, GLM-5.3-Flash IQ2_S, layers 15/15/15):
   counts integer-identical and the texts byte-identical.
 - **Capacity is paid per token.** 96 -> 70 GB of VRAM costs 1.98 ms (6.1%) and 5.8 points of hit rate; at 60 GB the
   fetch alone is 2.06 ms per token. The tier that fits is a throughput decision, not a free memory saving.
+- **An unequal link does not mean an unequal cut.** Giving the x8 card fewer layers gained 0.177% on the AR path at one
+  tier, lost 0.9% at the next and 5.3% on the production path, because the cut trades expert slots for link balance:
+  the layer a card loses is a slot count it cannot get back, and the RAM tier stays fixed. The mirror cut lost 1.0%
+  and 2.5% and multiplied the fetch share.
+- **The cut that looks like a link fix is a capacity fix.** 10,388 -> 9,966 -> 9,334 slots along the three cuts; the
+  misses move to the host lane, which is the part that is not overlapped. Measure slots and fetches with the split,
+  not just ms.
+- **A planner's prediction is a ranking, not a target.** `auto` chose 17/14/14 correctly and predicted 11.0 ms per
+  token against 31.738 ms measured - a factor of 2.9. Use it to order layouts, never to size one.
+- **Feed the model the trained link, not the slot's width.** Card 0 reports 63.008 Gb/s available, limited by
+  8.0 GT/s x8; the copy lane is 6.5-7.2 GB/s per link and the 31.5 GB/s of a Gen4 x16 was never available. The
+  publish path is at that same link rate (6.56 GB/s for 3 members), so no publish tuning changes it.
+- **Power knobs are not a substitute for a link.** Idle DPM auto saves 20.1% at idle (71.22 -> 56.87 W) and is worth
+  having as a policy, but it costs -0.3% on the pillar and the 40 W target is unreachable (sclk 925 MHz, socclk 971);
+  the undervolt writes 831 mV in every arm against a 13 mV detection limit, i.e. the table is writable and the
+  voltage is not.
 
 <!-- BEGIN GENERATED REFERENCES -->
 

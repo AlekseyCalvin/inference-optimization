@@ -9,7 +9,9 @@ secondary_categories:
 summary: Keep all 45 layers on every card and split each layer's expert width 3/3/2 (768/768/512
   of 2048), so a token crosses the host mailbox 90 times per window instead of passing a residual
   between stages; the pure decode path measured 27.474 ms per token (6 process starts, bit-exact
-  6/6) and 20.86 ms after the refill was switched off, but every drafter variant built on top of it
+  6/6) and 20.86 ms after the refill was switched off, the 90 host-mailbox collectives inside that
+  path cost 1.3 ms per token and 79% of a 315.2 us sync period is the members' own compute, so the
+  link is not what makes the layout expensive, but every drafter variant built on top of it
   lost - 33.95 and 31.47 ms per token against 20.86, a 3.40-row window instead of 1.78, and a head
   split that saved 0.86 ms per round while costing 14.1% acceptance.
 hardware:
@@ -71,6 +73,13 @@ projects:
     result: "Staggering the TP3 window, copied from the layer-split path, cost +22.95 ms per round
       (+9.4 ms per token) as a second pass; the split path's overlap partner is the CPU-lane
       answer, which TP3 does not have"
+  - project: other:project-maya
+    status: experimental
+    date: 2026-12-08
+    result: "Device-clock decomposition of the rendezvous (6 marks per member per collective, 9
+      stationary blocks, 5760 collectives per block): layer period 315.2 us = 250.3 us member GPU
+      work (79%) + 64.9 us collective idle (21%); the pure round trip is 56.3/56.6 us on members
+      1/2, and pull spin x 90 is 4.45 ms per token, 5.87 ms for the slowest member"
 lineage:
   origin: The tensor-parallel layout is this project's own build on three MI50s, but the split axis
     is not - the upstream engine already gives every member all 45 layers and a slice of each
@@ -114,11 +123,12 @@ counts eight 256-wide units per layer and distributes them 3/3/2, so the wall ca
 2048 columns (37.5%) and the narrow card 512 (25%). Every card holds the full 45-layer stack, so
 there is no stage handoff and no idle card at batch 1 - but every layer now ends in a collective.
 
-The collective is a rendezvous in host memory: publish, flag, pull, and a sum in rank order. It was
-measured at 11.3 us per handshake, so 90 of them are about **1.0 ms per token**; the whole
-`tp_ar_mix` block measured **2.75-3.30 ms of a 74 ms window (3.8-4.4%)**. The link is therefore not
-what makes TP3 expensive. The expense is that the whole 45-layer weight pass is paid once per
-window, and a window only carries a few rows.
+The collective is a rendezvous in host memory: publish, flag, pull, and a sum in rank order. Its
+floor is the handshake - an empty launch to event measures 11.3 us - and the chain measures 14.65 us
+per collective, so 90 of them are about **1.3 ms per token**; the whole `tp_ar_mix` block measured
+**2.75-3.30 ms of a 74 ms window (3.8-4.4%)**. The link is therefore not what makes TP3 expensive.
+The expense is that the whole 45-layer weight pass is paid once per window, and a window only
+carries a few rows.
 
 ### Variant A - the AR path (adopted as the TP3 reference)
 
@@ -208,6 +218,52 @@ Measured as a second pass it cost **+22.95 ms per round (+9.4 ms per token)**; t
 (anchor row in the token path plus a three-row verify) still needs the draft of the next round to be
 fully hidden to reach -0.94 ms per token, and the production fit turns that into a net loss.
 
+### The collective, decomposed (measurement rule)
+
+The exchange was priced before it was understood, so a later pass instrumented it instead: six
+device-clock marks per member per collective (kernel entry, partial out, flag out, spin start, `fin`
+seen, copy done) into a double-buffered mapped host block that the driver reads one collective
+later, plus the host arrival time of every member flag. Nine stationary blocks of 5760 collectives
+each, one binary, the profiler switch the only difference.
+
+```
+layer period                    315.2 us   (range 299.8-334.2)
+member GPU work                 250.3 us   79%
+collective idle in the stream    64.9 us   21%   (m0 38.5 | m1 77.9 | m2 78.3)
+  publish copy 16 KiB             5.7 us         (m0 7.7 on the x8 slot, m1/m2 4.7)
+  flag store + system fence       0.9 us
+  pull spin                      49.5 us         (m0 18.3 | m1 64.9 | m2 65.2)
+  pull copy 16 KiB                8.9 us
+host spin on the three flags    284.7 us         ("waited a sync")
+host sum of 4096 floats           8.5 us         (scalar; the vector form is 3.49 us)
+pure round trip                 56.3 / 56.6 us   (members 1 and 2, 0.3 us apart)
+```
+
+Three readings follow, and they are the reason this is a measurement rule rather than a variant:
+
+- **The layout's cost is the members' work, not the exchange.** 79% of the period is the three
+  members computing their slice of the layer; the exchange is the 21%.
+- **The wait is the straggler, not the sum.** The pull spin (49.5 us mean, 65.2 us on the member
+  that waits longest) is a member waiting for the last peer to publish; the host sum is 8.5 us
+  scalar / 3.49 us vectorised. The ceiling for any scheme that removes the wait for the last peer
+  is pull spin x 90 = **4.45 ms per token**, or 5.87 ms on the slowest member - and the dead-time
+  titration on the same chain puts the whole chain at 1.278 ms, i.e. the exchange floor is smaller
+  than the wait around it.
+- **Idle x 90 is not a token cost.** 64.9 us x 90 = 5.84 ms per token mean, 7.04 ms for the
+  slowest member - but that idle overlaps with the other members' work in the layer period, which
+  is why the token-level price of the chain is 1.3 ms and not 5.8 ms. Adding per-member idle to a
+  token budget double-counts.
+
+### Levers inside the chain
+
+Two changes to the chain itself were adopted, and both are small because 72% of it is publish
+visibility: the host sum went from 8.10 to 3.49 us per collective (-57%), worth -0.2938 ms per token
+(-1.07%, 6/6 pairs, equal answer-text hash in 6/6), and folding the publish and pull dispatches into
+one four-block round kernel gave -0.16 ms median (-0.59%, 6/6, text byte-equal at six positions).
+Two bigger ideas lost. A single device-side fused kernel was bit-exact 9/9 and **2.54% slower**
+(+0.718 ms, 6/6). An fp64/Neumaier host sum moved the TP3 KL from 6.8361e-01 to 6.7988e-01 - a
+factor 34 above the 2e-02 gate - so rounding is not what separates TP3 from the layer split.
+
 ## Why it fits the hardware and the model
 
 The model is 321B parameters and does not fit on one 32 GB card, so some split is forced. On a link
@@ -237,6 +293,9 @@ bytes buy nothing - the fixed per-layer work and the row dependencies are the co
 | maya | draft on idle members | 5-layer draft, 8 rows | -1.44 to -1.67 ms/round, trunk non-finite after 2 tokens in 3/3 |
 | maya | staggered TP3 window | measured as a second pass | +22.95 ms/round (+9.4 ms/token) |
 | maya | collectives | 90 per window, 11.3 us handshake | 2.75-3.30 ms per window = 3.8-4.4% |
+| maya | collective, decomposed | 3x MI50, TP3 AR, 9 stationary blocks x 5760 collectives, 6 clock marks per member | layer period 315.2 us = 250.3 us member GPU work (79%) + 64.9 us idle (21%); publish copy 5.7 us, fence 0.9 us, host sum 8.5 us scalar, pull spin 49.5 us, pull copy 8.9 us; round trip 56.3/56.6 us |
+| maya | wait ceiling | pull spin x 90 per token | 4.45 ms mean, 5.87 ms slowest member; chain itself 1.278 ms/token |
+| maya | idle per token | collective idle x 90 | 5.84 ms mean, 7.04 ms slowest member - overlaps the other members' work, so not additive to the token |
 
 ## Tradeoffs and pitfalls
 
@@ -251,6 +310,11 @@ bytes buy nothing - the fixed per-layer work and the row dependencies are the co
 - **The link is not the brake.** 90 collectives cost 2.75-3.30 ms, and the whole RAM fetch costs
   about the same. Measured exclusions, not estimates: more VRAM slots (+1.3% window), draft cap
   (flat), collectives (4%).
+- **A sync's idle is not a token cost.** Each member's stream sits idle 64.9 us per collective,
+  5.84 ms per token, yet the chain costs 1.278 ms because that idle overlaps the other members'
+  compute. The 284.7 us "waited a sync" column is the driver waiting on member work, not on the
+  exchange. Both readings look like a 5-7 ms problem and neither is one; price the chain on a
+  token, and price a wait by dosing it, not by adding waits up.
 - **A larger pool does not rescue a window.** 759 more slots per card moved fetches from 9.21 to
   8.51 per token and the window by 1.3%. The window is GPU time in the layer pass, not waiting on
   the mailbox.

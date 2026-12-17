@@ -194,7 +194,7 @@ the direction (draft 7.14 -> 6.32 ms) with the window 0.9 ms larger and the same
 
 The premise under test was a 6.9 ms head inside a 12.5 ms draft round, which would have made the head the dominant
 cost. The head is 0.86 ms, 12.1% of a 7.13 ms round, and the body is 6.26 ms of it, spent in about 60 small
-latency-bound GEMVs. The head is 44.2% of the drafter-plus-head bytes (520.4 of 1,176.1 MB) and 12.1% of the time;
+latency-bound GEMVs. The head is 44.2% of the drafter-plus-head bytes (520.4 MB of head weights against 655.7 MB of FFN weights) and 12.1% of the time;
 splitting it leaves the other two ranks idle during the body and shortens only the part that was already small.
 
 Other small upstream DFlash levers the Muse team noted with it, each a few percent and unmeasured on Muse/H200:

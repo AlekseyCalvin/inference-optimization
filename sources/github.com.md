@@ -932,6 +932,13 @@ sources:
     title_status: verified
     metadata_url: https://github.com/beamivalice/sushi/pull/280
     published: 2026-12-01
+  - url: https://github.com/bespokeontology/hy4-flash-wht128-hlut4
+    title: bespokeontology/hy4-flash-wht128-hlut4
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/bespokeontology/hy4-flash-wht128-hlut4
+    description: "Pure C++/HIP inference engine for three MI50 cards: WHT128-HLUT4 quant, FP8 lm_head
+      split over three ranks, per-card copy streams, speed report"
   - url: https://github.com/bobrenjc93/explanations/commit/e4850a46
     title: bobrenjc93/explanations
     kind: repository

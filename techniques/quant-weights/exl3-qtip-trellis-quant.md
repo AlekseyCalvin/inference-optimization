@@ -10,26 +10,35 @@ summary: Code each 16x16 weight tile as one bit stream where every weight is dec
   window ending at its bits (neighbours share bits), find the stream with Viterbi under LDLQ error
   feedback after Hadamard-128 incoherence rotation, and decode with a computed 'mul1' codebook
   (multiply, byte sum, one hfma); used for Qwen4 routed experts at ~5 bpw and a dense 33B at 2.5 /
-  4.0 bpw, rejected for CPU-resident experts because its decode is compute-bound on AVX2.
+  4.0 bpw, rejected for CPU-resident experts because its decode is compute-bound on AVX2. The same
+  rejection repeated on 3x AMD Instinct MI50 (gfx906) - 6.97 instructions per weight against 1.6 for
+  the IQ2_S path, 0.500 B against 0.320 B per weight, and the best decode arm still at r = 2.22-2.50
+  against a 0.63 threshold, with 18.57 dB weight SQNR against 26.17 dB for the GGUF pack.
 hardware:
   - 2x RTX 3090 (sm_86)
   - RTX 5090 (sm_120)
   - RTX PRO 6000 Blackwell 96 GB (conversion)
   - i7-12700K (AVX2 + AVX-VNNI, no AVX-512)
+  - 3x AMD Instinct MI50 (gfx906, wave64, 32 GB VRAM), one card for the decode microbench
 hardware_features:
   - dp4a byte sum
   - half2 hfma
   - mma.sync m16n8k16 B-fragment tile order
   - cp.async
   - AVX2
+  - "gfx906: no MFMA, v_pk_fma_f16 issues 256 FLOP per instruction, no unsigned __dp4a"
 model_features:
   - MoE routed experts (Qwen4 256 experts top-8; DeepSeek V4.1 experts ~96% of weights)
   - dense Llama-style 33B
+  - hybrid MoE, 45 layers, 288 experts, expert width 2048 (GLM-5.3-Flash)
+  - 3.10 bpw EXL3 pack against a 2.5625 bpw IQ2_S production pack
 models:
   - Qwen4-35B-A3B
   - Nanbeige4.3-33B
   - DeepSeek-V4.1-Flash-1017
   - DeepSeek-V4-Flash
+  - GLM-5.3-Flash (IQ2_S production tier, EXL3-SC 3.10 bpw candidate)
+  - Qwen3.5-2B (EXL3 3.10 bpw)
 bottleneck: quality
 related:
   - t16-trellis-codebook
@@ -52,6 +61,7 @@ related:
   - gptq-hadamard-int4-g128-experts
   - ik-llama-kt-trellis-types
   - exl2-hybrid-cpu-moe
+  - gfx906-quant-decode-instruction-budget
 projects:
   - project: q4x
     status: default
@@ -70,6 +80,48 @@ projects:
     date: 2026-10-25
     result: 2.5 bpw pack, 14.4 GB decoder vs 22 GB NVFP4; reference PPL 11.8915 vs 10.2676 source, KL
       0.17443, top-1 85.94% on RTX PRO 6000; superseded by Luni's 4.0 bpw pack
+  - project: other:project-maya
+    status: experimental
+    date: 2026-12-03
+    result: "loading a foreign EXL3-SC 3.10 bpw checkpoint without a repack: K 3/4/6 became k2 6/8/12
+      and cb 2 through mul1, and no layer contract broke; the quality gate could not run, because a
+      KL below 0.329 needs a higher-precision reference on the same 999 positions"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-06
+    result: "instruction census of the 4 bpw decode against the GGUF path, counted loop body and
+      computed times: variant a 223 instructions per 32 weights = 6.97 per weight at 26 VGPR,
+      variant b (v_sad_u8) 191 per 32 = 5.97 at 25 VGPR, against 1.6 per weight for the IQ path
+      (3.7x); bytes 0.500 B (4.00 bpw) against 0.320 B (2.5625 bpw), a factor of 1.56; 11.1 G weights
+      x 5.97 = 66.3 G instructions per token, i.e. about 105 ms per token (79 ms at 4.5 instructions)
+      against a card ceiling of 414 G instructions/s (160 ms at 66.3 G)"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-06
+    result: "weight SQNR on Qwen3.5-2B, 187 matrices and 1.881 G parameters against bf16: EXL3 18.57 dB
+      against GGUF 26.17 dB at 3.88 / 5.39 bit per weight; attention 16.69 against 25.74, mlp 16.48
+      against 23.17, relative rms error 11.79% against 4.91%; at the same K=4 rate 0.35 dB below Q4_K
+      (4.01 against 4.50 bit) and at K=3 6.19 dB below; SQNR per bit 4.78 against 4.85 dB per bit;
+      the largest single gap was block 17 ffn_down at 3 bit, 16.01 against 34.77 for Q6_K"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-06
+    result: "KL against bf16 and Q4_K_M over 8 x 512 = 4096 positions through an F16 bridge: Q4_K_M
+      0.032295 +- 0.000785 (top-1 89.216%, PPL 46.8505), EXL3 3.10 bpw 0.080708 +- 0.002011 (83.088%,
+      49.1871), EXL3 with a dense F16 embedding 0.080024 (83.382%, 49.2470), bf16 as F16 control
+      0.000034; the F16 rounding itself is 73.7 dB SQNR and the bridge deviates by at most 0.0003 dB
+      from the weight measurement"
+  - project: other:project-maya
+    status: rejected
+    date: 2026-12-06
+    result: "decode on one card, Qwen3.5-2B EXL3 3.10 bpw, 151 matrices, 908.6 MB of trellis, four
+      arms, two interleaved rounds: 13,923.0 us / 65.3 GB/s (6.065 ps per weight) in the first arm,
+      9,273.7 / 98.0 (4.007) in the second, 7,267.8 / 125.0 (3.406) live, 6,691.5 / 135.8 (3.173) with
+      dot2 - against 1.4288 ps per weight for the IQ2_S down matrix; dot2 was 7.35% / 6.72% faster
+      than live (SUM), 7.9 / 7.6% (TOKEN), 7.6 / 8.0% (grouped), with 3341 -> 2833 instructions
+      (-15.2%) and 0 -> 256 v_dot2_f32_f16; the gate held (cosine 1.0000000, maxabs 3.3e-09), and the
+      time ratio was 2.22 (lm_head, K=6), 2.50 (model mean, one launch per matrix) and 1.96 (grouped)
+      against a 0.63 threshold - rejected on bit rate, not on the kernel"
 lineage:
   origin: QTIP (Albert Tseng, Jerry Chee, Qingyao Sun, Volodymyr Kuleshov, Christopher De Sa; Cornell
     RelaxML, arXiv 2406.11235) introduced bitshift trellis coding with incoherence processing and
@@ -155,6 +207,43 @@ as ballot-packed bits: 1 MB per tile instead of 16 MB) and an SDPA attention fal
 vendors exllamav3's kernels, with a specialized 2.5 bpw expansion, M4 staging, and opt-in prefetch kernels (`pf4`)
 for EXL3 load stalls.
 
+### EXL3 on gfx906 (measured against the production pack)
+
+The format was also carried to a card without matrix cores: 3x MI50, GLM-5.3-Flash, a 3.10 bpw EXL3-SC checkpoint
+against the 2.5625 bpw IQ2_S pack that serves the box, then a smaller Qwen3.5-2B pack for the decode and quality
+measurements. Four questions were asked in order.
+
+**Loader.** K 3/4/6 map to k2 6/8/12 and cb 2 comes out of mul1, with no layer contract broken, so the checkpoint is
+readable without a repack. The quality gate could not be run at this point: a KL below 0.329 needs a higher-precision
+reference on the same 999 positions, and that reference did not exist. A readable checkpoint is not a candidate.
+
+**Instruction path.** The decode of the 4 bpw form costs 223 instructions per 32 weights = 6.97 per weight at 26 VGPR
+(variant b, with `v_sad_u8`, 191 per 32 = 5.97 at 25 VGPR), against 1.6 per weight for the IQ path - a factor of 3.7.
+The byte stream is 0.500 B per weight (4.00 bpw) against 0.320 B (2.5625 bpw), a factor of 1.56, so the trellis is
+both wider and more expensive per weight. At 11.1 G weights per token, 5.97 instructions per weight is 66.3 G
+instructions, about 105 ms per token (79 ms at 4.5 instructions per weight) against a card ceiling of 414 G
+instructions per second (160 ms for 66.3 G). The ceiling was computed, not measured - the point is that the format
+cannot reach parity even at the ceiling.
+
+**Quality.** On Qwen3.5-2B (187 matrices, 1.881 G parameters) the weight SQNR is 18.57 dB for EXL3 at 3.88 bit per
+weight against 26.17 dB for the GGUF pack at 5.39 bit; attention 16.69 against 25.74, mlp 16.48 against 23.17,
+relative rms error 11.79% against 4.91%. At its own K=4 rate it is 0.35 dB below Q4_K (4.01 against 4.50 bit) and at
+K=3 it is 6.19 dB below, with 4.78 against 4.85 dB per bit; the largest single gap is block 17's ffn_down at 3 bit,
+16.01 dB against 34.77 for Q6_K. The KL measurement over 4096 positions through an F16 bridge repeats it: Q4_K_M
+0.032295 +- 0.000785 (top-1 89.216%, PPL 46.8505) against EXL3 3.10 bpw 0.080708 +- 0.002011 (83.088%, 49.1871), and
+a dense F16 embedding does not help (0.080024, 83.382%, 49.2470). The bridge itself is sound - bf16 as F16 reads
+0.000034, the F16 rounding is 73.7 dB SQNR, and the bridge reproduces the weight measurement to within 0.0003 dB.
+
+**End to end.** The decode was measured on one card, 151 matrices, 908.6 MB of trellis, four arms in two interleaved
+rounds. Time per matrix fell from 13,923.0 us (65.3 GB/s, 6.065 ps per weight) in the first arm to 9,273.7 (98.0,
+4.007) in the second, 7,267.8 (125.0, 3.406) live and 6,691.5 (135.8, 3.173) with dot2, against 1.4288 ps per weight
+for the IQ2_S down matrix. dot2 was 7.35% / 6.72% faster than the live arm in the SUM reading, 7.9 / 7.6% in TOKEN
+and 7.6 / 8.0% grouped, with 3341 -> 2833 instructions (-15.2%) and 0 -> 256 `v_dot2_f32_f16`; the numerics gate
+held (cosine 1.0000000, maxabs 3.3e-09). The time ratio against IQ2_S was r = 2.22 for lm_head at K=6, 2.50 for the
+model mean at one launch per matrix and 1.96 grouped, against a threshold of 0.63, while the byte ratio is 1.509
+(0.4833 against 0.3203 B per weight). The best kernel arm therefore moved the number by 7.4% where the ratio had to
+fall from 2.22-2.50 to below 0.63. The rejection is on bit rate, not on the kernel.
+
 ## Why it fits the hardware and the model
 
 Trellis decode is computed, not looked up, so its cost tracks weight count, not bytes: a multiply, a byte sum and an
@@ -172,6 +261,10 @@ ports deliver at RAM speed, so a byte-cheaper lookup format runs faster despite 
 | dsx (Nanbeige branch) | Nanbeige4.3-33B, RTX 5090, one 30-token coding prompt, 512 output tokens, lookup width 3; precision on the final 128 tokens of a 4,096-token WikiText input | 2.5 bpw: 64.08 tok/s, PPL 12.7023, KL 0.19287; Luni 4.0 bpw: 52.95 tok/s, PPL 11.1146, KL 0.06081. 4.0 bpw became the default. With 4.0 bpw: cold 3,910-token prompt at 1,615 prefill tok/s; 40-50 tok/s on Pi code generation. INT8 GQA attention raised PPL to 11.1642 (+0.45%). |
 | other:nanbeige | 2.5 bpw pack, exllamav3 1.6.4 reference forward on RTX PRO 6000 | PPL 11.8915 vs source 10.2676, mean KL 0.17443, next-token agreement 85.94%. In dsx runtime: 60.78 tok/s serial coding vs 54.37 for NVFP4; 16K prefill 920.93 vs 1,931.84 tok/s for NVFP4 (no FP4 tensor cores used for EXL3). |
 | dsx (V4.1 CPU experts, rejected) | i7-12700K, 16 threads, per 6-expert call (gate/up 2304 x 5120, down 5120 x 2304) | ternary 1.00 ms (46 GB/s), IQ1_S 1.17 (35), IQ2_XXS 1.40 (39), IQ2_XS / S 2.0-2.2 (30), Unsloth UD IQ mix 1.45, EXL3 K2 2.07 (26), K3 2.30 (35), K2.5 2.96 (22), K1.5 3.93 ms (10). Would cost ~45% more CPU expert time (16 -> 23 ms/token, decode ~23-25 vs 28-32 tok/s). |
+| maya (gfx906, rejected) | 3x MI50, GLM-5.3-Flash, EXL3-SC 3.10 bpw against IQ2_S 2.5625 bpw, one card for the microbench | instruction census 6.97 per weight (223 per 32) against 1.6 for the IQ path, 3.7x; bytes 0.500 against 0.320 B per weight, 1.56x; 66.3 G instructions per token at 11.1 G weights, ~105 ms per token against a 414 G instructions/s ceiling |
+| maya (quality) | Qwen3.5-2B, 187 matrices, 1.881 G parameters vs bf16 | weight SQNR 18.57 against 26.17 dB at 3.88 / 5.39 bit per weight; attn 16.69 vs 25.74, mlp 16.48 vs 23.17, rms 11.79% vs 4.91%; K=4 0.35 dB below Q4_K, K=3 6.19 dB below |
+| maya (KL) | 8 x 512 = 4096 positions through an F16 bridge | Q4_K_M 0.032295 +- 0.000785 (top-1 89.216%, PPL 46.8505) against EXL3 3.10 bpw 0.080708 +- 0.002011 (83.088%, 49.1871); bf16 control 0.000034 |
+| maya (decode, one card) | 151 matrices, 908.6 MB trellis, 4 arms, 2 interleaved rounds | 13,923.0 -> 9,273.7 -> 7,267.8 -> 6,691.5 us (65.3 / 98.0 / 125.0 / 135.8 GB/s); best arm 7.35% / 6.72% faster than live; r = 2.22 / 2.50 / 1.96 against 0.63 |
 
 Accuracy at low bits is real: turboderp's chart for DeepSeek-V4-Flash shows EXL3 at 2.04 bpw with KL 0.211 against
 Unsloth UD-IQ1_M at 2.43 bpw with 0.302 (same eval). But no published V4.1 EXL3 was under 2.49 bpw (185-258 GB), and
@@ -196,6 +289,19 @@ the only 2.0-bit V4.1 EXL3 published measured KL 0.44 on its author's eval: the 
 - **Prefill is slower than NVFP4 on Blackwell** (920.93 vs 1,931.84 tok/s at 16K for Nanbeige) because EXL3 does not
   use FP4 tensor cores.
 - **Lower bits cost quality fast on dense models.** 2.5 bpw tripled KL against 4.0 bpw for 21% more decode speed.
+- **Without matrix cores the trellis state is decoded on the VALU.** On gfx906 the 16-bit window is unrolled into
+  ordinary ALU ops per weight: 6.97 instructions per weight against 1.6 for the IQ2_S path, so the format that is
+  byte-cheaper on paper (0.500 against 0.320 B per weight) is 3.7x more expensive to decode (see
+  [gfx906-quant-decode-instruction-budget](<./gfx906-quant-decode-instruction-budget.md>)).
+- **A faster kernel cannot close a bit-rate gap.** The best arm (dot2) cut instructions by 15.2% and time by 7.35% /
+  6.72%, and the ratio against IQ2_S stayed at 2.22-2.50 against a 0.63 threshold. Decide the byte budget before
+  optimising the decoder.
+- **The quality advantage reverses at equal rate on a small model.** At 4.01 bit EXL3 was 0.35 dB below Q4_K at 4.50
+  bit, and at 3 bit 6.19 dB below Q6_K-class quality; the 18.57 against 26.17 dB gap is what a 3.10 bpw trellis costs
+  on 2B weights, so a bit-rate win cannot be assumed from the format's name.
+- **A readable checkpoint is not a candidate.** The loader mapped K 3/4/6 to k2 6/8/12 without breaking a layer, and
+  the quality gate still could not be run (a KL below 0.329 needs a higher-precision reference on the same 999
+  positions). Ship the reference before the loader.
 
 <!-- BEGIN GENERATED REFERENCES -->
 
@@ -232,5 +338,6 @@ the only 2.0-bit V4.1 EXL3 published measured KL 0.44 on its author's eval: the 
 - [GPTQ + Hadamard-128 INT4 g128 experts (Marlin-style W4A16)](<./gptq-hadamard-int4-g128-experts.md>)
 - [ik_llama.cpp KT trellis types (IQ1_KT/IQ2_KT/IQ3_KT)](<./ik-llama-kt-trellis-types.md>)
 - [EXL2 as format for hybrid CPU-RAM MoE (rejected)](<./exl2-hybrid-cpu-moe.md>)
+- [Quant format choice on gfx906 by its decode instruction path (no int8 dot, LUT decode over budget)](<./gfx906-quant-decode-instruction-budget.md>)
 
 <!-- END GENERATED REFERENCES -->

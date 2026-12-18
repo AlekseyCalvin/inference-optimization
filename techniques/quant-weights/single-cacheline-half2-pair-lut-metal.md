@@ -21,12 +21,18 @@ model_features:
   - speculative verify M=2..12
 models:
   - DeepSeek-V4.1-Flash-1214
+  - Mistral-5-Nano-95B-A7B
+  - Mistral-5-Flash-422B-A24B
 bottleneck: compute
 projects:
   - project: dsx-metal
     status: default
     date: 2026-12-14
     result: "Apple M5 Ultra, 40L cold MoE microbench: M=5 QH2 dedup 7.994 -> 5.030 ms (590.2 -> 938.1 GB/s, +59%); M=1 QH2 w13 2.02 -> 1.73 ms (730 -> 851 GB/s); M=5 QH3 dedup 5.053 -> 4.619 ms (653.7 -> 715.1 GB/s). End-to-end 40L --turbo: Direct Coding DSpark 136.1 -> 145.6 tok/s, Verify DSpark 138.3 -> 149.4 tok/s, M=1 coding 85.9 -> 87.5 tok/s"
+  - project: m5x
+    status: opt-in
+    date: 2026-12-17
+    result: "Apple M5 Ultra (Metal 4.1), Mistral-5-Flash-422B --turbo: independently corroborated that half4(bfloat4) regressed QH4 by +0.43 ms (18.71 -> 19.14 ms M=1); moreover, when rotated MoE activations (moe_z_inh, moe_H_hbuf) are stored as bfloat rather than half, widening Q2G_PAIR_H/Q3G_PAIR_H to float4 with 1-cycle float4(bfloat4) beat half4(bfloat4) by -0.25 ms raw GPU M=1 (17.81 -> 17.54 ms)—confirming rotated activation buffers must be stored directly in half to unlock FP16 half4 dot speedups"
 lineage:
   origin: "Follows the pair-LUT FP16 decoding pattern (cf. Volta half2 pair LUTs and FLUTE) adapted to Apple Silicon Metal's 64-byte constant cacheline and 2x-rate FP16 ALU; the 64-byte Q2G_PAIR_H[16] + minimal-word two_w Q3G_PAIR_H[64] formulation and M5 Ultra QH4 vs QH2/QH3 half4 ablation are original to dsx-metal."
   credit:
@@ -77,7 +83,8 @@ End-to-end 40-layer `--turbo` (`QH4 + QH25 + Swift 0.90`, combined with fused `c
 
 ## Tradeoffs and pitfalls
 
-- **Not a win for `QH4`:** On 4-bit `QH4` (`Q4G_LUT[16]` = 64 bytes), `float4` beat `half4` (`1.833 ms` vs `1.885 ms` at `M = 5`; `1.494 ms` vs `1.604 ms` at `M = 1`) because `bfloat4 -> float4` is a free 16-bit shift whereas `bfloat4 -> half4` executes a real format conversion, and 4-bit has half the weights per byte of 2-bit so it is already DRAM-bound rather than ALU-bound.
+- **Not a win for `QH4`:** On 4-bit `QH4` (`Q4G_LUT[16]` = 64 bytes), `float4` beat `half4` (`1.833 ms` vs `1.885 ms` at `M = 5`; `1.494 ms` vs `1.604 ms` at `M = 1` in `dsx-metal`, and `18.71 ms` vs `19.14 ms` end-to-end `M = 1` on Flash-422B in `m5x`) because `bfloat4 -> float4` is a free 16-bit shift whereas `bfloat4 -> half4` executes a real format conversion, and 4-bit has half the weights per byte of 2-bit so it is already DRAM-bound rather than ALU-bound.
+- **Store rotated MoE activations in `half`, not `bfloat`, when using `half4` dots (`m5x`):** If `hadamard32` writes rotated activations as `bfloat` and the `QH2`/`QH3` kernel casts `half4(*bfloat4*)` inside its inner `K` loop, the `bf16 -> f32 -> f16 -> f32` conversion overhead negates the FP16 ALU advantage (`17.54 ms` with `float4(bfloat4)` vs `17.81 ms` with `half4(bfloat4)` on Flash-422B `M = 1`). Write dedicated rotated MoE buffers directly as `half` if using `half4` dots.
 - **FP16 dynamic range check:** Because `bfloat16` has 8 exponent bits while `half` has 5 (max 65,504), keep `half` accumulation strictly scoped to a single 8–16 weight unscaled inner-block dot and immediately promote to FP32 before multiplying by the block scale and summing across `K`.
 - **Avoid 2–4 KB byte-indexed LUTs on Metal:** Earlier 256-entry `float4` (`4 KB`) and `float2` (`2 KB`) tables caused severe constant-cache bank contention on Apple Silicon; cap constant LUTs at 64–256 bytes.
 

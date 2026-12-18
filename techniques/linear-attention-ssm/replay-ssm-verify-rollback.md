@@ -12,6 +12,7 @@ summary: During speculative verify, keep each Gated DeltaNet layer's committed s
 hardware:
   - 2x RTX 3090 (sm_86), GPU0 PCIe 4.0 x16 + GPU1 PCIe 3.0 x4, no NVLink/P2P
   - RTX 5090 (sm_120a) for qfnx development
+  - Apple M5 Ultra
 hardware_features:
   - HBM write avoidance
   - side CUDA stream overlap (commit behind drafting)
@@ -28,6 +29,8 @@ models:
   - Qwen3.8-27B
   - Twin-Turbo-709 (Qwen3.8-27B fine-tune)
   - Qwen3.8-Flash-Next
+  - Mistral-5-Nano-95B-A7B
+  - Mistral-5-Flash-422B-A24B
 bottleneck: memory bandwidth
 related:
   - snapshot-recurrent-state-rollback
@@ -58,6 +61,10 @@ projects:
     result: "verify T=5 + replay commit ~20-23.6 ms per step on the test machine (ENGINE_STATUS: verify
       T=5 20.17 ms); every acceptance count 0..4 leaves state byte-identical to snapshot rollback
       and to plain decode"
+  - project: m5x
+    status: default
+    date: 2026-12-17
+    result: "Apple M5 Ultra (Metal 4.1), Householder-3 Gated DeltaProduct (GDP) on Mistral-5-Nano-95B & Flash-422B: storing all_rep_k in BF16 caused subtle replay truncation drift; upgrading all_rep_k to FP32 achieved 100% bit-exact greedy parity (96/96 Nano Q8/lossless, 64/64 Flash Q8) between serial M=1 and MTP+ReplaySSM, with commit fused into 1 CB alongside MTP KV ingest and 5-step chained drafting (~2.2 ms total on Nano)"
 lineage:
   origin: "ReplaySSM paper (Dao lab / NVIDIA, Oct 2026, arXiv 2610.13778) and its integrations (vLLM,
     TRT-LLM, FlashInfer; SGLang RFC #28511). The zero-snapshot verify + commit form q4x built came
@@ -170,6 +177,7 @@ it there.
   wait.
 - **Chain only.** ReplaySSM as built here verifies a single chain. Trees multiply recurrent states per branch;
   TreeWY- or SpecLA-style kernels would be needed for tree verify on GDN.
+- **FP32 replay keys required for Householder-3 GDP parity (`m5x`):** On Mistral 5's Householder-3 Gated DeltaProduct, storing the replay `k` vectors (`all_rep_k`) in BF16 introduced small truncation drift during replay commit relative to the FP32 in-register verify recurrence. Promoting `all_rep_k` to FP32 (`sizeof(float)`) restored 100% bit-exact serial-vs-MTP greedy parity (`96/96` on Nano, `64/64` on Flash `Q8_0`).
 
 <!-- BEGIN GENERATED REFERENCES -->
 

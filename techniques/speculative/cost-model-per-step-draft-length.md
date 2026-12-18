@@ -30,6 +30,8 @@ models:
   - Muse Spark Open 816B-A42B NVFP4
   - Qwen3.5 0.8B-9B
   - Qwen3.8-27B
+  - Mistral-5-Nano-95B-A7B
+  - Mistral-5-Flash-422B-A24B
 bottleneck: memory bandwidth
 related:
   - confidence-early-stop-drafting
@@ -59,6 +61,10 @@ projects:
     status: default
     date: 2026-12-14
     result: "Apple M5 Ultra, DeepSeek-V4.1-Flash-1214: online expected-tok/s optimizer over DSpark+Tree+N-gram sustained 100.0 tok/s lossless and 145.6 tok/s direct coding / 149.4 tok/s verify under --turbo; clamping ema_fwd[j] monotone non-decreasing fixed non-monotonicity traps on unvisited draft lengths"
+  - project: m5x
+    status: default
+    date: 2026-12-17
+    result: "Apple M5 Ultra (Metal 4.1), Mistral 5 Nano & Flash: GPU online-softmax draft confidence + per-position calibration (ema_cal_acc/ema_cal_conf) + monotone EMA ema_fwd[1..12] + adaptive horizon (base 5, escalating 6-7) + 4-slot longest-suffix copy drafter hit 162.1-186.8 tok/s (316.1 tok/s peak Pi Buckyball) on Nano --turbo and 89.8 tok/s 2K / 113.8 tok/s live API on Flash-422B --turbo"
 lineage:
   origin: "DeepSeek DeepInfer's confidence-scheduled verification (with DSpark); HybridSpec (arXiv
     2611.04055) and EVICT (arXiv 2605.00342) for the MoE expert-union cost term; vLLM #66612

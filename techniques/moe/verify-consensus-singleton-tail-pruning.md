@@ -18,12 +18,18 @@ model_features:
   - correlated expert routing across consecutive tokens
 models:
   - DeepSeek-V4.1-Flash-1214
+  - Mistral-5-Nano-95B-A7B
+  - Mistral-5-Flash-422B-A24B
 bottleneck: memory bandwidth
 projects:
   - project: dsx-metal
     status: opt-in
     date: 2026-12-14
     result: "Apple M5 Ultra, 40L DeepSeek-V4.1-Flash-1214 with QH4+QH25: Swift 0.90 (rk>=3 singleton pruning) holds fluent prose and clean code at 87.5 tok/s M=1 and 145.6 tok/s direct coding (149.4 tok/s verify); Swift 1.05 (verify rk>=2) reaches 86.2 M=1 / 119.6 coding / 128.8 verify while staying coherent"
+  - project: m5x
+    status: opt-in
+    date: 2026-12-17
+    result: "Apple M5 Ultra (Metal 4.1), 512-expert top-10 Mistral 5: raising singleton-tail pruning threshold from k>=6 to k>=5 (50% tail of top-10, while unconditionally keeping u_cnt>=2 shared experts) with swift=0.90 lifted Nano --turbo 2K bench MTP 152.5 -> 165.6 tok/s and Flash-422B --turbo to 89.8 tok/s 2K / 113.8 tok/s live API"
 lineage:
   origin: "Builds on confidence-threshold dynamic MoE top-k pruning (dropping low-score tail experts relative to top-0 score); the verify-consensus rule that restricts pruning to singleton experts (u_cnt == 1) while unconditionally retaining shared multi-token experts (u_cnt >= 2) is original to dsx-metal."
   credit:

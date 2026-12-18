@@ -26,12 +26,18 @@ model_features:
   - "3-layer DSpark MTP draft stack (128 experts top-3)"
 models:
   - DeepSeek-V4.1-Flash-1214
+  - Mistral-5-Nano-95B-A7B
+  - Mistral-5-Flash-422B-A24B
 bottleneck: memory bandwidth
 projects:
   - project: dsx-metal
     status: opt-in
     date: 2026-12-14
     result: "Apple M5 Ultra, 40L DeepSeek-V4.1-Flash-1214: lossless 287.44 GiB (51.9 M=1 / 100.0 DSpark) -> QH4 dense 283.16 GiB (70.4 / 115.5) -> --turbo (QH4 + QH25 + Swift 0.90) 193.51 GiB (87.5 M=1 / 145.6 direct coding / 149.4 verify / 245.7 peak Pi Buckyball); all-2-bit QH2 (172.42 GiB) clipped English prose; quantizing 1.2 GiB MTP MoE to QH2 dropped DSpark acceptance 4.31 -> 2.91 tok/step (rejected)"
+  - project: m5x
+    status: opt-in
+    date: 2026-12-17
+    result: "Apple M5 Ultra (Metal 4.1), Mistral 5: Flash-422B (D=5632, latent=1536, E_h=7168) --turbo (QH4 + QH25 + Swift 0.90) shrinks 240.3 -> 161.2 GiB, hits 53.0 M=1 / 89.8 2K MTP / 113.8 live API / 83.7 stochastic (T=1.0, min_p=0.005) with fluent 2-turn coding; narrower Nano-95B (D=3072, latent=768) degraded under 2-bit w1 (QH25), so --turbo auto-selects QH3 (44.0 GiB, 136.8 M=1 / 162.1 2K / 186.8 coding / 316.1 peak Pi Buckyball / 163.2 stochastic)"
 lineage:
   origin: "Combines QuIP#-style Walsh-Hadamard incoherence rotation (Tseng et al., arXiv 2402.04396) with Gaussian Lloyd-Max scalar codebooks and least-squares block scale refitting; the on-GPU load-time streaming quantizer and asymmetric w13=2.50 / w2=3.50 bpw split (QH25) were developed in dsx-metal on Apple M5 Ultra."
   credit:
@@ -105,6 +111,7 @@ End-to-end 2-turn 60fps Pi Buckyball coding benchmark (`:low` thinking, 64K ctx)
 - **Unaligned 3-byte `QH3` loads:** Packing 3-bit weights into raw byte arrays caused unaligned memory penalties; packing each 32-weight block into 4-byte-aligned `uint3` (12 bytes) eliminated unaligned loads.
 - **Staging double-pinning:** Quantizing from resident buffers doubles peak pinned RAM (~500 GiB); always read raw tensors into non-resident staging buffers inside per-layer `@autoreleasepool` scopes and write quantized outputs straight to `MTLResourceStorageModePrivate`.
 - **Unnormalized FWHT convention:** Because `1/32` is folded into the stored scale, every activation-side FWHT32 must remain unnormalized (`* 1.0f`), never multiplied by `1/sqrt(32)`.
+- **Width threshold for `QH25` vs `QH3` (`m5x`):** Asymmetric 2-bit `w1` (`QH25`) stayed fluent on wide 422B Flash (`dim = 5632, moe_latent = 1536, E_h = 7168`) even across 19K-token multi-turn coding benchmarks, but degraded reasoning on narrower 95B Nano (`dim = 3072, moe_latent = 768`). Auto-selecting `QH25` for `dim >= 4096` and `QH3` (`3.50 bpw`) for `dim < 4096` keeps `--turbo` coherent across both model scales.
 
 <!-- BEGIN GENERATED REFERENCES -->
 

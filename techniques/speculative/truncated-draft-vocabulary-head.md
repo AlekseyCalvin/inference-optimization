@@ -15,6 +15,7 @@ hardware:
   - RTX 5090 (sm_120a)
   - RTX 3090 (sm_86)
   - 2x RTX 3090 (sm_86)
+  - Apple M5 Ultra
 hardware_features:
   - INT8 mma.sync subset GEMV with fused per-CTA argmax/top-16 (q4x)
   - row gather into a compact matrix at load (qfnx)
@@ -29,6 +30,8 @@ models:
   - Qwen4-35B-A3B
   - Qwen3.8-Flash-Next
   - Nanbeige4.3-3B
+  - Mistral-5-Nano-95B-A7B
+  - Mistral-5-Flash-422B-A24B
 bottleneck: memory bandwidth
 related:
   - "cuda-graph-draft-loop"
@@ -81,6 +84,10 @@ projects:
       (Q4_0 49K, 4.9x smaller); coverage 98.96% code, 94.79% prose, 94.00% tool XML, 85.19% Chinese;
       with W4 drafter cut spec step 10.58 -> 9.71 ms, 4-case greedy avg 240.1 -> 253.7 tok/s
       (512/512 exact)"
+  - project: m5x
+    status: default
+    date: 2026-12-17
+    result: "Apple M5 Ultra (Metal 4.1), 262,144-vocab Tekken v15 Mistral-5-Flash-422B --turbo: 65,536-row QH4 shortlist beat 32,768-row shortlist (2.29-2.35 vs 2.19 tok/step, 84.4 vs 83.4 tok/s) despite reading +520 MB more per 5-step draft, because technical prose hits 262K BPE ranks 32K-65K ~4% of the time; always quantize shortlist head to QH4 even in Q8_0 mode (raw BF16 shortlist bug collapsed Q8 MTP to 1.00 tok/step)"
 lineage:
   origin: FR-Spec (frequency-ranked draft vocabulary, arXiv 2502.14856) for the idea; syv-ai/HyperQwen
     (maintainer mhenrichsen) for the 40,960-id calibrated MTP draft head on Qwen3.x, which q4x and

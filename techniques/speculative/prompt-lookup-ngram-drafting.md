@@ -28,6 +28,7 @@ models:
   - Qwen4-35B-A3B
   - Qwen3.8-Flash-Next
   - Nanbeige4.3-33B
+  - Nanbeige4.3-3B
   - DeepSeek-V4.1-Flash-1017
 bottleneck: memory bandwidth
 related:
@@ -64,6 +65,10 @@ projects:
     date: 2026-10-25
     result: "DeepSeek-V4.1-Flash on the 2x RTX 3090 + i7-12700K desktop at temperature 1, 3,060-token
       code prompt: 35.93 TPS scalar -> 33.53 / 31.58 / 26.92 at max block 2 / 4 / 8"
+  - project: nbx
+    status: default
+    date: 2026-12-10
+    result: "NVIDIA GeForce RTX 3090 (230 W cap, Nanbeige4.3-3B Q4_K_M): guarded prompt lookup (MIN=4..16 match, full 7-tok continuation routed through dedicated lookup_graph, cooldown=8 steps if accept < 4, enabled for prompts >= 128 tokens) lifted A/B/A/B cube-edit 620.6/618.8 -> 712.0/706.1 tok/s (single-pass 716.3 tok/s, 100% greedy exact) and live 2,625-tok palette edit to 640.9 decode tok/s (302 lookup steps)"
   - project: other:nanbeige
     status: default
     date: 2026-10-25

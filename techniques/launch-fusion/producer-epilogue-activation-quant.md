@@ -40,6 +40,7 @@ models:
   - Qwen3.5 0.8B-27B
   - Qwen3.8-27B
   - DeepSeek-V4.1-Flash-1017
+  - Nanbeige4.3-3B
 bottleneck: latency/launch
 related:
   - q8-0-planar-dp4a-gemv
@@ -83,6 +84,10 @@ projects:
     result: "RTX 3090, Qwen3.8-Flash-Next: HC site fused with its quantize slower at every T (T=1 26.7
       vs 25.9 us per site, T=5 49.5 vs 44.2); only tied on RTX 5090; differed from unfused by 2e-7
       (breaks exact mode); dropped for write_read + quantize"
+  - project: nbx
+    status: default
+    date: 2026-12-10
+    result: "NVIDIA GeForce RTX 3090 (230 W cap, Nanbeige4.3-3B Q4_K_M): fusing INT8 MMA B-fragment activation staging into rmsnorm_quant (grid=(M, D/256) so M=1 spreads across 12 SMs), attn_combine (4 warps = 4 chunks of 32 per 128-dim head), and df_conv_in_quant eliminated 132 of 211 act_quant launches per speculative step, cutting plain decode 7.34 -> 7.10 ms/tok (p=4096 114.8 -> 116.7 tok/s) and spec step 10.72 -> 10.60 ms with bit-identical logits (KL 0.032360461 before and after)"
   - project: "other:sm52-llama-cpp"
     status: adopted
     date: 2026-12-06

@@ -17,6 +17,7 @@ model_features:
   - per-output-row scales (svh) in the trellis format
 models:
   - DeepSeek-V4.1-Flash-1017
+  - DeepSeek-V4.1-Flash-1214
 bottleneck: quality
 related:
   - t16-trellis-codebook
@@ -29,6 +30,10 @@ related:
   - hybrid-gguf-mixed-tensor-recipes
   - rare-expert-calibration-coverage-topup
 projects:
+  - project: dsx
+    status: default
+    date: 2026-12-17
+    result: "DeepSeek-V4.1-Flash-1214 T16 (sigma_gu=0.25/sigma_dn=0.30): lower damping eliminated gate/up weight shrinkage — reusing v1's high-sigma gains (gu3=1.13, gu4=1.04) regressed disjoint eval2 KL +48.8% (0.1186 -> 0.1764)! Re-sweeping strictly on eval2 dev split found a sharp optimum at gate/up=1.00, down:2=1.02, down:2.5=1.01 (0.1186 -> 0.1128), baked into svh; untouched Lucebox KL reached 0.1714 (IQ4_NL) / 0.1704 (Q6_K)"
   - project: dsx
     status: default
     date: 2026-10-22
@@ -118,6 +123,20 @@ All on Lucebox's DeepSeek-V4.1-Flash-1017 eval (8 x 1,024 tokens against FP8 top
 |---|---|---|---|
 | dsx-ud (UD-IQ1_M experts + dsx dense), reference | - | 0.2694 | 78.9% |
 | T16 layers 0-19 + UD layers 20-39 | none | 0.3145 | 76.8% |
+
+### Damping-to-gain coupling pitfall (`dsx` 1214 T16, `sigma_gu = 0.25`)
+
+Optimal output gains are tightly coupled to LDLQ Hessian damping (`sigma_reg`). When `dsx` lowered `sigma_reg` from v1's `2.0` to `0.25 / 0.30` on `DeepSeek-V4.1-Flash-1214`, gate/up weight shrinkage largely vanished — **reusing v1's `gu3=1.13, gu4=1.04` gains severely over-amplified gate/up and regressed `eval2` KL by +48.8%**. Sweeping `DSX_T16_GAIN` strictly on the disjoint `eval2` dev split (8,184 tokens, `IQ4_NL`, keeping Lucebox completely untouched) revealed a sharp optimum on `down` alone:
+
+| `DSX_T16_GAIN` on `eval2` (8,184 tok) | KL ↓ | Top-1 ↑ | Perplexity ↓ |
+|---|---:|---:|---:|
+| Unscaled (`1.00` all) | `0.118586` | `92.20%` | `2.7148` |
+| `gu3=1.05, gu4=1.02` | `0.122183` | `92.02%` | `2.8475` |
+| `gu3=1.13, gu4=1.04` (reused v1 gains!) | **`0.176421` (+48.8% worse)** | `90.31%` | `3.0313` |
+| **`dn4=1.02, dn5=1.01` (`gu=1.00`, selected)** | **`0.112810`** | **`92.30%`** | `2.7305` |
+| `dn4=1.04, dn5=1.02` | `0.114719` | `92.22%` | `2.7726` |
+
+Always re-sweep output gains on a disjoint dev split whenever `sigma_reg` or calibration size changes.
 | same | gate/up x1.10 | 0.2564 | 79.1% |
 | same | gate/up x1.13 (commit message) | 0.2503 | - |
 | full T16 v1 | x1.13 at 1.5 bits, x1.04 at 2 bits | 0.194-0.196 | 80.9-81.4% |

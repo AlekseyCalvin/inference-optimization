@@ -83,7 +83,9 @@ projects:
     result: "Nanbeige4.3-3B (166K vocab), RTX 3090 at 230 W: draft head 419 MB (Q6_K 166K) -> 85 MB
       (Q4_0 49K, 4.9x smaller); coverage 98.96% code, 94.79% prose, 94.00% tool XML, 85.19% Chinese;
       with W4 drafter cut spec step 10.58 -> 9.71 ms, 4-case greedy avg 240.1 -> 253.7 tok/s
-      (512/512 exact)"
+      (512/512 exact). Critical pitfall: contiguous BPE-prefix truncation (65K/98K/131K) collapsed
+      avg 240 -> 174-178 tok/s because Nanbeige places ASCII/digits/punctuation/common CJK single-char
+      tokens at high IDs (152,343..156,500); explicitly pinning that high-ID range + specials solved it"
   - project: m5x
     status: default
     date: 2026-12-17

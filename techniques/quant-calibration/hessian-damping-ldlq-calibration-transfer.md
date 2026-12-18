@@ -20,6 +20,7 @@ model_features:
   - SwiGLU down_proj Hessians
 models:
   - DeepSeek-V4.1-Flash-1017
+  - DeepSeek-V4.1-Flash-1214
   - Qwen3.8-Flash-Next
   - Qwen4-35B-A3B
 bottleneck: quality
@@ -35,6 +36,10 @@ related:
   - dual-size-traffic-proportioned-moe-arena
   - metal-mtlio-nvme-moe-expert-streaming
 projects:
+  - project: dsx
+    status: default
+    date: 2026-12-17
+    result: "DeepSeek-V4.1-Flash-1214 T16 (715K calib4 + Empirical-Bayes alpha_gu=256/alpha_dn=32): 8-point OOD eval2 L5 U-curve sweep showed v1 sigma_reg=2.0 was now over-damped; lowering to sigma_gu=0.25/sigma_dn=0.30 cut OOD raw expert MSE -20.6% (0.09566 -> 0.07591) and post-gain -13.1% (0.08271 -> 0.07188) before the overfit upturn at 0.025 (0.07624); full held-out Lucebox KL 0.1714 (IQ4_NL) / 0.1704 (Q6_K)"
   - project: dsx
     status: default
     date: 2026-10-21
@@ -112,6 +117,22 @@ Lucebox eval tokens:
 
 T16 v1 then used sigma_reg 2 (`T16_SIGMA`, default 2 in `t16_qworker.py`) for every expert with a Hessian; experts
 below the chain's `--min-fit` tokens, or never routed, use H = I.
+
+### OOD `sigma_reg` U-curve once rare experts are stabilized (`dsx` 1214 T16)
+
+With larger calibration (`calib4`, 715K tokens) plus Empirical-Bayes count-adaptive shrinkage (`alpha_gu = 256, alpha_dn = 32`), rare experts are no longer rank-starved, so `sigma_reg = 2.0` becomes over-damped. Evaluating `calib4`-quantized L5 experts (16 experts, `K = 1.5/1.5/2`) directly on **100% out-of-domain `eval2` L5 activations** traced a clean U-curve (`ood_raw` / `ood_gain` relative output MSE):
+
+| `sigma_reg` (`alpha_gu=256, alpha_dn=8`) | `ood_raw` | `ood_gain` | `opt_g` |
+|---:|---:|---:|---:|
+| `2.0` (v1 baseline) | `0.09571` | `0.08274` | `1.1349` |
+| `1.5` | `0.09090` | `0.07983` | `1.1232` |
+| `1.0` | `0.08629` | `0.07732` | `1.1094` |
+| `0.5` | `0.07945` | `0.07349` | `1.0872` |
+| **`0.25` (selected `sigma_gu`)** | **`0.07591` (-20.6%)** | **`0.07188` (-13.1%)** | `1.0706` |
+| `0.10` | `0.07448` | `0.07179` | `1.0569` |
+| `0.025` (overfit upturn) | `0.07624` | `0.07427` | `1.0483` |
+
+Setting `sigma_gu = 0.25, sigma_dn = 0.30` sits squarely in the flat OOD trough before the `0.025` overfit upturn and — paired with re-tuned output gains — dropped untouched held-out Lucebox KL to **`0.1714`** (`IQ4_NL`) / **`0.1704`** (`Q6_K`).
 
 dsx's earlier scalar GPTQ path was already damped at 1.0 x mean diag (`v41_quant.py --damp 1.0`, 100x the GPTQ
 paper's 0.01) and still lost 1.2-1.7x on new text; damping it 10x more transferred only a little better at the same

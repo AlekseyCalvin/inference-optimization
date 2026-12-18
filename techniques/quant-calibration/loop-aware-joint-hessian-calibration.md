@@ -124,6 +124,12 @@ percentage points; at 4.0 bpw (`k8`, 21% smaller body), top-1 still exceeds `Q4_
 - **Offline capture uses BF16 inputs, not quantized pass-0 outputs.** At 3.0 bpw (`k6`, KL `0.15105`), quantization
   drift from pass 0 enters pass 1 as input shift; sequential quantized-input calibration would likely help most at
   <= 3.5 bpw.
+- **230 W board power-cap ALU-vs-HBM crossover on `sm_86`.** Under a 230 W RTX 3090 power cap, HBM stays at `9,501 MHz`
+  (`889.5 GB/s` sustained ceiling) while SM clocks throttle to `1,005–1,035 MHz`. Because T16 executes ~26 INT ops per
+  128 B (~5× higher INT ALU/byte than `Q4_K_M`'s ~10 INT ops per 256 B), T16 saturates the throttled INT32 pipe and
+  runs slower than `Q4_K_M` despite reading `832 MB/step` less at `k8` (`T16 k8` v2 `105.8 tok/s` plain / `215.9 tok/s`
+  spec @ `11.57 ms/step` and `T16 k10` `85.4` / `186.3` @ `13.95 ms/step`, vs `Q4_K_M` `138.1 tok/s` plain /
+  `253.7 tok/s` spec @ `9.71 ms/step`).
 
 <!-- BEGIN GENERATED REFERENCES -->
 

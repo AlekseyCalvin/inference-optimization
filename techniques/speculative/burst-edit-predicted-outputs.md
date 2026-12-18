@@ -9,6 +9,7 @@ summary: For edit workloads, draft long bursts copied from OpenAI prediction buf
   additive-increase/multiplicative-decrease rule, and verify up to 128 tokens per step.
 hardware:
   - 2x RTX 3090 (sm_86), GPU0 PCIe 4.0 x16 + GPU1 PCIe 3.0 x4 via PCH, no NVLink/P2P
+  - Apple M5 Ultra
 hardware_features:
   - CUDA graphs (M=8 probe graph)
   - wide eager batched verify (prefill-style GEMM up to M=128)
@@ -20,6 +21,8 @@ models:
   - Qwen4-35B-A3B
   - Qwen3.8-27B
   - Twin-Turbo-709 (Qwen3.8-27B fine-tune)
+  - Mistral-5-Nano-95B-A7B
+  - Mistral-5-Flash-422B-A24B
 bottleneck: memory bandwidth
 related:
   - prompt-lookup-ngram-drafting
@@ -35,6 +38,10 @@ projects:
     date: 2026-12-07
     result: 4-edit average 784.2 -> 868.4 tok/s (+10.7%), JSON rewrite 857.0 -> 1,024.6 tok/s;
       greenfield control -2.6%; bit-exact at T=0; 2x3090
+  - project: m5x
+    status: default
+    date: 2026-12-17
+    result: "Apple M5 Ultra (80-core GPU, 512 GiB unified memory, Metal 4.1 NAX M<=128 verify + ReplaySSM + Coupled Gumbel-Max stochastic T=1.0, skipping redundant MTP pre-draft when burst cursor is hot): Nano-95B --turbo 1,600-tok multi-hunk Rust edit 547.8 -> 857.4 tok/s T=0 (+56.5%, 1395/1458 burst accept), 826.3 tok/s T=1.0 min_p=0.005 (1421/1423 = 99.9% accept), JSON write_file 460.5 -> 675.4 tok/s (1315/1315 = 100% accept), live Pi Buckyball peak 1,989.8 tok/s; Flash-422B --turbo multi-hunk edit 222.0 -> 352.7 tok/s T=0 (+58.9%) / 371.4 tok/s T=1.0 (+67.3%), JSON write_file 330.3 tok/s (1387/1387 = 100%), live HTTP with OpenAI prediction buffer 446.6 tok/s (1548/1548 = 100%), live Pi Buckyball peak 827.7 tok/s (Turn 2 wall 216.6 -> 116.8 s, 1.86x faster)"
   - project: q38x
     status: default
     date: 2026-12-07

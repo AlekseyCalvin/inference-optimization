@@ -27,6 +27,7 @@ models:
   - Muse Spark Open 816B-A42B NVFP4
   - DeepSeek-V4.1-Flash-1017
   - Nanbeige4.3-33B
+  - Nanbeige4.3-3B
   - Qwen3.8-Flash-Next
 bottleneck: latency/launch
 related:
@@ -68,6 +69,10 @@ projects:
     date: 2026-10-25
     result: "one row at 4,096: 512-key partition 0.2072 ms vs 128-key 0.0632 ms; at 32,768: 512 0.4180
       vs 256 0.3275 ms; at 262,135 512 fastest (3.2413 ms); not deployed"
+  - project: nbx
+    status: default
+    date: 2026-12-10
+    result: "NVIDIA GeForce RTX 3090 (230 W cap, Nanbeige4.3-3B Q4_K_M, 69.6 KB smem/block): raising the per-split floor from 64 to 256 keys (split_len = max(256, ceil(ceil(n/nsplit)/64)*64)) cut A-B-B-A spec step 1.2-2.5% (code_think 10.82/10.95 -> 10.69/10.74 ms, tool_xml 11.18/11.41 -> 10.96/11.03 ms) by reducing tiny blocks and combine overhead; conversely, multi-row-tile verify attention (NBX_ATTN_RT=3) left only 24 blocks on 82 SMs and regressed attn_decode 764.0 -> 1,198.5 us/step (rejected)"
   - project: qfnx
     status: default
     date: 2026-12-08

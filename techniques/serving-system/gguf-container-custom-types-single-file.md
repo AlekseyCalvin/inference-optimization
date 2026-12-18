@@ -19,6 +19,7 @@ model_features:
   - MoE experts in custom quant formats (dsx trellis T16, Volta per-GPU expert packs)
 models:
   - DeepSeek-V4.1-Flash-1017
+  - DeepSeek-V4.1-Flash-1214
 bottleneck: other
 related:
   - q4x-aligned-json-header-container
@@ -29,6 +30,10 @@ related:
   - t16-trellis-codebook
   - gguf-native-block-decoders
 projects:
+  - project: dsx
+    status: default
+    date: 2026-12-17
+    result: "gguf::split giant-tensor final-shard placement (d0b5fa5): when any single tensor exceeds total/n (e.g. 161.28 GB Q6_K Engram in a 302.28 GB 4-shard split), placing giant tensors in shard n-1 and balancing the rest across shards 0..n-2 avoided empty-shard failure and produced 4 clean shards (47.09, 46.96, 46.93, 161.28 GB) with all 1,045 tensors and 67 metadata keys verified byte-for-byte"
   - project: dsx
     status: default
     date: 2026-10-18
@@ -78,10 +83,10 @@ where byte-split `.part` files needed a `reassemble.sh`.
 
 ## How it works
 
-**Valid shards (dsx split).** Each shard is written as a complete GGUF with its own header, named in llama.cpp's
+**Valid shards (dsx split) & giant-tensor final-shard placement.** Each shard is written as a complete GGUF with its own header, named in llama.cpp's
 `-0000N-of-0000M.gguf` convention so every shard stays under the Hub's old 50 GB file limit. `dsx split` verifies
 every tensor and metadata key byte for byte against the source, sets `general.name`, and the model card sets
-`library_name: dsx`. Per-layer flags such as expert rotation (`--expert-rot-from`) ride along as metadata.
+`library_name: dsx`. Per-layer flags such as expert rotation (`--expert-rot-from`) ride along as metadata. When splitting a single-file Engram GGUF where one giant tensor exceeds `total / n` (e.g., the `161.28 GB` Q6_K `per_layer_token_embd.weight` inside a `302.28 GB` `n = 4` split, where `total / 4 = 75.6 GB`), naive cumulative-byte bucketing `(acc * n / total)` skips intermediate shard indices and fails with an empty shard; placing any tensor with `t.bytes * n > total` in `groups[n - 1]` and balancing the remaining tensors across `groups[0..n - 1]` cleanly produced four balanced shards (`47.09`, `46.96`, `46.93`, and `161.28 GB`, all 1,045 tensors byte-verified).
 
 **Tokenizer in metadata.** llama.cpp stores vocab and merges as `tokenizer.ggml.*` keys but keeps the
 pre-tokenizer regex in C++ by name (for example `joyai-llm`). dsx uses HF tokenizers, which needs the full JSON, so

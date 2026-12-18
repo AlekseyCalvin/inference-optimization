@@ -24,6 +24,7 @@ models:
   - Qwen3.5-4B
   - Qwen3.8-27B
   - Muse Spark Open 816B-A42B NVFP4 + DFlash2 drafter
+  - DeepSeek-V4.1-Flash-1214
 bottleneck: other
 related:
   - object-store-shard-splitting
@@ -62,6 +63,10 @@ projects:
     date: 2026-10-23
     result: "R4 rehearsal RunPod 1x H200 EU: 561.1 GB in ~12.3 min at 760 MB/s from podtrain-weur;
       planned 8xH200 run budgeted ~12.5 min of hydration inside the project's 60 node-minute total"
+  - project: dsx
+    status: default
+    date: 2026-12-17
+    result: "DeepSeek-V4.1-Flash-1214 quantization & publishing (r2_fast.py, stdlib-only pod client with controller-minted SigV4 presigned URLs -> zero R2 creds on pod): 64 MiB hedged downloads (48-64 workers, stall_s=20s, anytime tail hedge 3.5x median) hit 621.4-704.0 MB/s (252.6-302.3 GB in 406-429 s); flattened 256 MiB multipart uploads hit 854.5-868.6 MB/s (510.3 GB in 597 s, 553.9 GB in 638 s); renting a $0.315/h 7.3 Gbps cloud transfer pod published 555 GB across two HF Xet branches (242-636.7 MB/s) in 1.24 h for $0.39 vs ~3.8 MB/s local uplink"
   - project: muse-serving
     status: default
     date: 2026-11-12

@@ -16,6 +16,7 @@ model_features:
   - MoE small enough to fit one 24 GB card at ~3.25 bpw
 models:
   - Qwen4-35B-A3B
+  - Nanbeige4.3-3B
 bottleneck: compute
 related:
   - longest-common-token-prefix-reuse
@@ -24,6 +25,10 @@ related:
   - hybrid-prefix-cache-periodic-state-anchors
   - shared-gpu-host-multi-endpoint
 projects:
+  - project: nbx
+    status: default
+    date: 2026-12-11
+    result: "2x RTX 3090 (230 W cap, 64K ctx = 17.0-17.1 GiB/GPU, pure-Rust nbx serve --devices 0,1): prefix-affinity least-load routing (idle replica with longest matching prompt prefix, else highest prefix-match queue) achieved 98.7% 2-turn KV cache hit (1,552/1,573 tokens, 7.9x faster prefill 515.1 -> 65.2 ms, cached TTFT 8.7-11.4 ms) and 716.8 tok/s 2x concurrent decode at T=0.6 (675.2 tok/s at T=1.0, 702.4 tok/s live XML tool-call stream)"
   - project: q4x
     status: opt-in
     date: 2026-12-06

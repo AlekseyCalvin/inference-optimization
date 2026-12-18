@@ -24,6 +24,7 @@ model_features:
   - signed-sqrt PLE gate that amplifies small errors
 models:
   - DeepSeek-V4.1-Flash-1017
+  - DeepSeek-V4.1-Flash-1214
   - Qwen4-35B-A3B
 bottleneck: host RAM
 related:
@@ -37,6 +38,10 @@ related:
   - fp8-block-scaled-projection-exact-order-gemv
   - teacher-mass-masked-kl-buckets
 projects:
+  - project: dsx
+    status: default
+    date: 2026-12-17
+    result: "DeepSeek-V4.1-Flash-1214 native Engram C quantizer (engram_quant.c): quantized both IQ4_NL (111 GB) and Q6_K (161 GB) tables directly from official FP8 shards via mmap + 256-entry E4M3 LUT + 8,192-row OpenMP chunks + pwrite + madvise(MADV_DONTNEED) in 1,001 s with 0 NaNs; untouched Lucebox KL 0.1714 (IQ4_NL) vs 0.1704 (Q6_K), disjoint eval2 0.1142 / 92.23% vs 0.1105 / 92.42%"
   - project: dsx
     status: default
     date: 2026-10-21
@@ -97,6 +102,8 @@ layer at computed offsets. dsx already had a Q6_K row decoder. The full build fr
 
 **dsx, Engram as IQ4_NL.** The default dsx-t16 package reuses Unsloth's IQ4_NL Engram table from their UD GGUF:
 8 IQ4_NL blocks of 32 values (18 bytes each) per 256-value row, 144 bytes per row, 110.6 GB in all.
+
+**dsx 1214 native streaming C quantizer (`engram_quant.c`, 2026-12-17).** For `DeepSeek-V4.1-Flash-1214`, `dsx` replaced the third-party `IQ4_NL` reuse with a unified streaming C quantizer (`quant/engram/engram_quant.c`) that builds *both* `IQ4_NL` (`111 GB`) and `Q6_K` (`161 GB`) directly from the official FP8 shards (`384,016,682` rows/layer). It mmaps each shard with `MADV_SEQUENTIAL`, decodes via a 256-entry E4M3 LUT + `bf16_round(lut[w] * ldexpf(1.f, sc - 127))` (counting/zeroing any NaNs), runs `ggml_quantize_chunk` in `8,192`-row OpenMP `schedule(dynamic, 1)` chunks, writes via `pwrite` into a pre-truncated GGUF, and immediately calls `madvise(MADV_DONTNEED)` on consumed source pages so 200+ GB inputs never exhaust host page cache (`1,001 s` total for both tables, `0` NaNs; Lucebox KL `0.1714` `IQ4_NL` vs `0.1704` `Q6_K`, `eval2` `0.1142` vs `0.1105`).
 
 The byte sizes follow directly from the row formats over the roughly 768M rows: FP8 256 + 8 scale bytes = 264 B
 (203 GB), Q6_K 210 B (161.3 GB), IQ4_NL 144 B (110.6 GB).

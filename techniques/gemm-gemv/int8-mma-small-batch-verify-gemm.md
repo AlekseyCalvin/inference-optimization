@@ -31,6 +31,7 @@ models:
   - DeepSeek-V4.1-Flash-1017
   - Qwen4-35B-A3B
   - Qwen3.8-Flash-Next
+  - Nanbeige4.3-3B
 bottleneck: memory bandwidth
 related:
   - multi-token-gemv-weight-reuse
@@ -60,6 +61,10 @@ projects:
       trellis MoE T8 kernel (6231236) GPU0 gate_up 54.0 -> 37.8 us, down 31.0 -> 22.3 us. Small-row
       and huge-vocab Q8 matrices later moved back to coalesced dp4a (MMA t8 reached only 345-375
       GB/s there)
+  - project: nbx
+    status: default
+    date: 2026-12-10
+    result: "NVIDIA GeForce RTX 3090 (230 W cap, CUDA 13.5, Nanbeige4.3-3B, 707 rows vs FP32): small-M INT8 GEMM v2 (piece-major [piece][lane][16B] tile-units, TF32 hi/lo MMA for K-quant mins/Q6_K offsets, quantized-activation chunk sums d*sum(q_i), 2-instr Q4_0 nibble sign-ext) cut Q4_K loop instructions 2.1x (605 -> 283 per 16x256 tile-unit), layer-3 M=8 254 -> 149 us, plain decode Q4_K_M 91.4 -> 138.1 tok/s (p=512) / 116.7 (p=4096), Q6_K 105.2 tok/s, Q8_0 91.3 tok/s, max rel error <= 7.93e-7. Negative results on same kernel: deterministic split-K, atomic split-K, prefetch.global.L1, cp.async smem Q4_K staging, and 4-tile SwiGLU all regressed"
   - project: other:strata
     status: default
     date: unknown
@@ -113,6 +118,8 @@ around the int8 mma fragment, at the same bytes per weight as the GGUF source:
 **q4x (`gemv.cuh` t8 kernels, [revision omitted]).** Dense Q8 projections at T = 2-8 load Q8 weight rows with `cp.async` into
 shared memory (`s_w[4][2][16][80]`, rows padded to 80 bytes), `ldmatrix` them, and multiply against an 8-row Q8
 activation tile (tokens padded to 8), applying the per-32 weight and activation scales in FP32 after each k32 MMA.
+
+**nbx (`kernels/qgemm.cuh` v2, 2026-12-10).** Under a 230 W RTX 3090 power cap where SM clocks throttle to ~1,005–1,095 MHz while HBM stays at 9,501 MHz (`889.5 GB/s`), instructions per weight byte become the binding ceiling. `nbx` repacks native GGUF weights (`Q8_0`, `Q4_K`, `Q5_K`, `Q6_K`, `Q4_0`) on load into `16 × 256` piece-major tile-units (`[piece][lane][16 B]` for contiguous 512 B warp `__ldg(uint4*)` loads), stages activations (`M <= 8`) straight into MMA B-fragment layout with a 448-float side block (`xd, xs, xs16`), replaces per-chunk K-quant min / Q6_K offset FMAs with one exact `mma.sync.aligned.m16n8k8.f32.tf32.tf32.f32` hi/lo pair per tile-unit, uses a 2-instruction `Q4_0` nibble sign-extension (`a = u | ((u & 0x08080808u) * 0x1Eu)`), and computes chunk sums from the *quantized* activations `d * sum(q_i)` rather than exact FP32 `sum(x_i)` (preventing activation rounding error from amplifying through biased unsigned Q6_K codes `0..63` and K-quant mins). This cut Q4_K instructions **2.1× (`605 → 283` per tile-unit)**, sped up layer-3 `M=8` `254 → 149 µs`, and lifted plain Q4_K_M decode from `91.4` (BF16-MMA) to **`138.1 tok/s`** (`<= 7.93e-7` max rel error vs FP32 reference). Five follow-ups on the same kernel were measured and rejected: deterministic split-K (`30.9 → 34.5 µs` qkv, `51.7 → 74.7 µs` gate_up), atomic split-K (`10.21 → 10.26 ms/step`, broke determinism), `prefetch.global.L1` (`42.8 → 47.1–48.7 µs` down), `cp.async` smem Q4_K staging (`148.4 → 165.3 µs`), and 4-tile SwiGLU (`140.3 → 131.8 tok/s`).
 There are dual and triple variants for matrices sharing an input, a shared-expert gate_up + SwiGLU kernel moved from
 2 warps to 4/8-warp `cp.async.cg` INT8 MMA, and a draft-head GEMM fused with a per-CTA exact top-16 per token
 (`gemv_q8r_mma_topk16_t8`), which removed a 2.24 MB logits write and read plus a ~38 us sampler kernel. For the EXL3

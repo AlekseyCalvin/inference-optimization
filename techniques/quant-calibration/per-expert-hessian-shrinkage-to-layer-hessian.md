@@ -15,6 +15,7 @@ model_features:
 models:
   - Qwen4-35B-A3B
   - DeepSeek-V4.1-Flash-1017
+  - DeepSeek-V4.1-Flash-1214
 bottleneck: quality
 related:
   - per-expert-gptq-routing-weighted-down-hessian
@@ -34,6 +35,10 @@ projects:
     date: 2026-12-03
     result: 2.50x lower H-weighted proxy error than a layer-shared Hessian (0.000138 vs 0.000345 on L09
       gate_up)
+  - project: dsx
+    status: default
+    date: 2026-12-17
+    result: "DeepSeek-V4.1-Flash-1214 T16 (715K calib4 tokens, 4x RTX 5090): count-adaptive Empirical-Bayes shrinkage alpha_gu=256 toward H1_shared for gate/up + alpha_dn=32 count-adaptive isotropic ridge for expert-private SwiGLU down_proj, paired with OOD-tuned sigma_gu=0.25/sigma_dn=0.30 and eval2-tuned down gains, cut untouched held-out Lucebox KL -12.5% vs 1017 T16 v1 at identical 141 GB body size (0.1714 / 81.83% IQ4_NL; 0.1704 / 81.74% Q6_K; disjoint eval2 0.1142 / 92.23% IQ4_NL, 0.1105 / 92.42% Q6_K)"
   - project: dsx
     status: rejected
     date: 2026-10-20
@@ -96,7 +101,16 @@ already heavily damped, since damping is itself a shrinkage toward a scaled iden
 | Project | Test | Result |
 |---|---|---|
 | q4x (Qwen4-35B-A3B, 2026-12-03) | per-expert with alpha = 32 vs one layer-shared Hessian, L09 gate_up | H-weighted proxy error 0.000138 vs 0.000345 (2.50x lower) |
+| dsx (DeepSeek-V4.1-Flash-1214, 2026-12-17) | Empirical-Bayes `alpha_gu=256` (`H1_shared`) + `alpha_dn=32` isotropic ridge (`down_proj`), paired with `sigma_gu=0.25/sigma_dn=0.30` | Held-out Lucebox KL `0.1714` / `81.83%` (`IQ4_NL`, -12.5% vs v1 `0.196`) and `0.1704` / `81.74%` (`Q6_K`); disjoint `eval2` `0.1142` (`IQ4_NL`) / `0.1105` (`Q6_K`) |
 | dsx (DeepSeek-V4.1, 2026-10-20) | `--h-shrink` 0.05 and 0.2 on layers 0-5 vs v4b, held-out error | under 1% gain; option dropped |
+
+### Expert-private `down_proj` ridge in `dsx` (1214 T16)
+
+For `DeepSeek-V4.1-Flash-1214` (715K `calib4` tokens, 384 experts top-6), `dsx` adopted count-adaptive Empirical-Bayes shrinkage in `t16_qworker.py` while differentiating `gate/up` from `down_proj`:
+- **`gate`/`up` (`H1_eff`):** `(H1 + alpha_gu * H1_shared) / (n_fit + alpha_gu)` (`alpha_gu = 256.0`), falling back to `H1_shared` instead of `I` when `n_fit == 0` (eliminating the hard `--min-fit` cliff).
+- **`down_proj` (`H2_eff`):** Because each expert's SwiGLU intermediate basis is expert-private rather than shared across experts, `dsx` shrinks toward a count-adaptive isotropic ridge `(H2 + alpha_dn * (trace(H2)/(n_fit*d)) * I) / (n_fit + alpha_dn)` (`alpha_dn = 32.0`).
+
+Stabilizing rare experts via Empirical-Bayes shrinkage was what unlocked lowering `sigma_reg` from `2.0` to `0.25/0.30` without rare-expert blowup (cutting L5 OOD error by -20.6% raw / -13.1% post-gain).
 
 The December 3 q4x comparison is against a shared Hessian, not against unshrunk per-expert Hessians, and it is a proxy error, not
 an end-to-end KL; it shows that per-expert curvature matters, not how much the shrinkage itself adds. The dsx agent

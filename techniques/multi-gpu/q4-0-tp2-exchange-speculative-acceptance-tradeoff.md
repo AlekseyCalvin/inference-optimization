@@ -31,7 +31,8 @@ lineage:
     - https://github.com/lxe/mgx
   confidence: high
 related:
-  - adaptive-bf16-q8-wc-tp2-allreduce
+  - compressed-activation-exchange-over-pcie
+  - asymmetric-pch-pcie-tp2-wire-ceiling-findings
   - hybrid-dual-resident-pp2-prefill-tp2-decode
 ---
 
@@ -71,6 +72,8 @@ Measured on 2× NVIDIA GeForce RTX 3090 (230 W cap, `Muse-Glimmer-1.5-30B-INT4` 
 
 ## Related techniques
 
+- [Quantized activation exchange over a slow PCIe link (Q8_0 or f16 + row scale, windowed pipelining)](<./compressed-activation-exchange-over-pcie.md>)
+- [Asymmetric PCIe 4.0 x16 + PCIe 3.0 x4 PCH TP=2 wire ceiling and WC-read pitfalls](<./asymmetric-pch-pcie-tp2-wire-ceiling-findings.md>)
 - [Hybrid dual-resident micro-batched PP=2 prefill with seamless TP=2 decode](<./hybrid-dual-resident-pp2-prefill-tp2-decode.md>)
 
 <!-- END GENERATED REFERENCES -->

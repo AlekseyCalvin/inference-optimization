@@ -33,9 +33,10 @@ lineage:
     - https://github.com/lxe/mgx
   confidence: high
 related:
-  - zero-entropy-speculation-ze-mze-tree-verify
-  - suffix-automaton-shadow-sam-lossless-ze-burst-edit
-  - dual-gpu-cuda-graph-flag-sync
+  - zero-entropy-speculation-tree-verify
+  - suffix-automaton-shadow-view-drafting
+  - overlapped-side-stream-dflash-context-commit
+  - lock-free-cross-gpu-handoff-mapped-host-wait-value
 ---
 
 ## What it does
@@ -76,5 +77,12 @@ Measured on 2× NVIDIA GeForce RTX 3090 (230 W cap, `Muse-Glimmer-1.5-30B-INT4`,
 ## References
 
 - [lxe/mgx](<https://github.com/lxe/mgx>)
+
+## Related techniques
+
+- [Zero Entropy Speculation (ZE exact & MZE monotone) 16-node tree over DFlash-2 lattice](<./zero-entropy-speculation-tree-verify.md>)
+- [Suffix-automaton drafting over JSON-escaped and diff shadow views](<./suffix-automaton-shadow-view-drafting.md>)
+- [Overlapped side-stream DFlash-2 context commit inside the M=16 verify CUDA graph](<./overlapped-side-stream-dflash-context-commit.md>)
+- [Lock-free cross-device handoff via flags in mapped write-combined host memory (cuStreamWaitValue32/WriteValue32)](<../multi-gpu/lock-free-cross-gpu-handoff-mapped-host-wait-value.md>)
 
 <!-- END GENERATED REFERENCES -->

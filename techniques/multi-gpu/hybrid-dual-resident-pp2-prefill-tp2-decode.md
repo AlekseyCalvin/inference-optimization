@@ -32,9 +32,10 @@ lineage:
     - https://github.com/lxe/mgx
   confidence: high
 related:
-  - adaptive-bf16-q8-wc-tp2-allreduce
-  - dual-gpu-cuda-graph-flag-sync
-  - hybrid-bf16-swa-int8-global-kv-cache
+  - nccl-free-allreduce-via-mapped-host-memory
+  - asymmetric-pch-pcie-tp2-wire-ceiling-findings
+  - lock-free-cross-gpu-handoff-mapped-host-wait-value
+  - int8-per-token-head-kv-cache
 ---
 
 ## What it does
@@ -81,5 +82,12 @@ Measured on 2× NVIDIA GeForce RTX 3090 (230 W cap, PCIe 4.0 x16 + PCIe 3.0 x4 P
 ## References
 
 - [lxe/mgx](<https://github.com/lxe/mgx>)
+
+## Related techniques
+
+- [NCCL-free TP all-reduce through write-combined mapped host memory inside CUDA graphs](<./nccl-free-allreduce-via-mapped-host-memory.md>)
+- [Asymmetric PCIe 4.0 x16 + PCIe 3.0 x4 PCH TP=2 wire ceiling and WC-read pitfalls](<./asymmetric-pch-pcie-tp2-wire-ceiling-findings.md>)
+- [Lock-free cross-device handoff via flags in mapped write-combined host memory (cuStreamWaitValue32/WriteValue32)](<./lock-free-cross-gpu-handoff-mapped-host-wait-value.md>)
+- [INT8 KV cache with one scale per (position, head), chosen over NVFP4 by teacher KL](<../kv-cache/int8-per-token-head-kv-cache.md>)
 
 <!-- END GENERATED REFERENCES -->

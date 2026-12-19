@@ -3547,6 +3547,12 @@ sources:
     title_status: verified
     metadata_url: https://github.com/novitalabs/chord
     description: W4A16 MoE GEMM CUDA kernel. Tuned for H200, B200 & B300.
+  - url: https://github.com/lxe/mgx
+    title: lxe/mgx
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/lxe/mgx
+    description: Native Rust + CUDA (sm_86) inference engine for Meta Muse-Glimmer-1.5-30B with DFlash-2, Zero Entropy Speculation (ZE/MZE), and SuffixDrafterV5 on dual consumer GPUs
 ---
 
 # github.com references

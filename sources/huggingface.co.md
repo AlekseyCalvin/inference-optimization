@@ -534,6 +534,18 @@ sources:
     title_status: verified
     metadata_url: https://huggingface.co/api/models/ukisai/Swift-Qwen4-35B-A3B
     published: 2026-12-07
+  - url: https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-INT4
+    title: meta-models/Muse-Glimmer-1.5-30B-INT4
+    kind: model
+    title_status: verified
+    metadata_url: https://huggingface.co/api/models/meta-models/Muse-Glimmer-1.5-30B-INT4
+    published: 2026-12-10
+  - url: https://huggingface.co/lxe/Muse-Glimmer-1.5-30B-mgx
+    title: lxe/Muse-Glimmer-1.5-30B-mgx
+    kind: model
+    title_status: verified
+    metadata_url: https://huggingface.co/api/models/lxe/Muse-Glimmer-1.5-30B-mgx
+    published: 2026-12-19
 ---
 
 # huggingface.co references

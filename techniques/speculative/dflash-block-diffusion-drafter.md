@@ -26,6 +26,7 @@ models:
   - Muse Spark Open 816B-A42B NVFP4 + Muse-Spark-Open-DFlash2
   - Qwen3.5 4B/9B/27B
   - Qwen3.8-27B
+  - Muse-Glimmer-1.5-30B
 bottleneck: memory bandwidth
 related:
   - dflash-candidate-selector-markov-walk
@@ -41,6 +42,8 @@ related:
   - token-tree-verification
   - drafter-projection-tp-sp-sharding
   - speculative-benchmark-normalization
+  - zero-entropy-speculation-tree-verify
+  - overlapped-side-stream-dflash-context-commit
 projects:
   - project: q4x
     status: default
@@ -57,6 +60,10 @@ projects:
     date: 2026-10-23
     result: drafter graph 0.95 ms of a 16.5 ms cycle at 1 user; acceptance expectations set from
       published DFlash tables
+  - project: mgx
+    status: default
+    date: 2026-12-19
+    result: "2x NVIDIA GeForce RTX 3090 (230 W cap, Muse-Glimmer-1.5-30B-INT4 + 5-layer block-16 DFlash-2, T=1.0, top_p=0.95, top_k=64): SM86 FP16 TC split-KV bidir attention (s_K[32][136] 16B-aligned) + 2-GPU split FQ4 lm_head (-336 MB GPU0 VRAM -> 1.80 GB) + overlapped side-stream ctx commit dropped draft 4.8 -> 3.4-4.0 ms/step and ctx 0.80 -> 0.00-0.25 ms; 198.8-228.4 tok/s exact ZE (285.3 tok/s Turn-2 live edit), 230.0-358.8 tok/s opt-in MZE; 9/15 accepted on golden fixture (golden 8/15)"
   - project: pocket-engine
     status: planned
     date: 2026-10-14
@@ -260,5 +267,7 @@ HyperQwen on one 3090 gets 4.80 accepted per step with DFlash2 against 4.28 for 
 - [Token-tree verification over drafter top-k (DDTree)](<./token-tree-verification.md>)
 - [Sharding the drafter's feature projection across TP and SP ranks](<../multi-gpu/drafter-projection-tp-sp-sharding.md>)
 - [Normalize speculative-decoding benchmarks for acceptance luck](<../methodology/speculative-benchmark-normalization.md>)
+- [Zero Entropy Speculation (ZE exact & MZE monotone) 16-node tree over DFlash-2 lattice](<./zero-entropy-speculation-tree-verify.md>)
+- [Overlapped side-stream DFlash-2 context commit inside the M=16 verify CUDA graph](<./overlapped-side-stream-dflash-context-commit.md>)
 
 <!-- END GENERATED REFERENCES -->

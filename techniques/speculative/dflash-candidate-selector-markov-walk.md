@@ -22,6 +22,7 @@ model_features:
 models:
   - Qwen4-35B-A3B + RadixArk/Qwen4-35B-A3B-Dflash2
   - Muse Spark Open 816B-A42B NVFP4 + Muse-Spark-Open-DFlash2
+  - Muse-Glimmer-1.5-30B
 bottleneck: quality
 related:
   - dflash-block-diffusion-drafter
@@ -30,6 +31,7 @@ related:
   - cuda-graph-draft-loop
   - truncated-draft-vocabulary-head
   - token-tree-verification
+  - zero-entropy-speculation-tree-verify
 projects:
   - project: q4x
     status: default
@@ -37,6 +39,10 @@ projects:
     result: synthetic acceptance 87.6% -> 92.1% (7.39/8); M=8 step 15.34 -> 14.41 ms with graph; live
       code_rust T=0 179.6 -> 208-232 tok/s (+16% to +29%), prose T=1 159 -> 178-190 tok/s (+12% to
       +20%); +68 MiB VRAM
+  - project: mgx
+    status: default
+    date: 2026-12-19
+    result: "2x NVIDIA GeForce RTX 3090 (Muse-Glimmer-1.5-30B block-16 DFlash-2): lossless BF16 CandidateSelector computes the full 15x16x16 bilinear transition lattice on GPU with in-graph async D2H (~16 KB) to pinned host memory (<3 us CPU walk), feeding both linear walk (5.33 tok/step, 177.4 tok/s) and 16-node ZE/MZE trees (6.00-6.98 tok/step, 198.8-230.0 tok/s)"
   - project: muse-serving
     status: default
     date: unknown
@@ -172,5 +178,6 @@ Muse serving did not measure the selector separately; the whole drafter graph, s
 - [CUDA-graph the draft model / MTP draft loop](<./cuda-graph-draft-loop.md>)
 - [Calibrated truncated draft vocabulary head](<./truncated-draft-vocabulary-head.md>)
 - [Token-tree verification over drafter top-k (DDTree)](<./token-tree-verification.md>)
+- [Zero Entropy Speculation (ZE exact & MZE monotone) 16-node tree over DFlash-2 lattice](<./zero-entropy-speculation-tree-verify.md>)
 
 <!-- END GENERATED REFERENCES -->

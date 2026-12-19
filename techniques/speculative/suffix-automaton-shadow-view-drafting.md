@@ -22,6 +22,7 @@ model_features:
 models:
   - Qwen4-35B-A3B
   - Muse Spark Open 816B-A42B NVFP4
+  - Muse-Glimmer-1.5-30B
 bottleneck: latency/launch
 related:
   - prompt-lookup-ngram-drafting
@@ -32,6 +33,7 @@ related:
   - cuda-graphs-per-verify-width
   - confidence-early-stop-drafting
   - verify-window-by-batch-size
+  - zero-entropy-speculation-tree-verify
 projects:
   - project: q4x
     status: default
@@ -39,6 +41,10 @@ projects:
     result: agentic code edit 917.0 tok/s, JSON write_file 906.1, numeric table 1,146.6 (commit bench);
       later 1,006-1,142 tok/s on edit/progression benches, live Pi edit peak 855.1 tok/s;
       wide-verify regression 327 -> 184 tok/s fixed to 323-354 by confidence gating (51960e7)
+  - project: mgx
+    status: default
+    date: 2026-12-19
+    result: "2x NVIDIA GeForce RTX 3090 (230 W cap, Muse-Glimmer-1.5-30B, T=1.0, top_p=0.95, top_k=64): Raw Prompt SAM (up to 32K) + Lazy JSON-escape/+/- diff Shadow SAM + O(1) cursor lock-on wrapped in linear_draft_tree16 and verified losslessly at T=1.0 via ZE inside the same M=16 CUDA Graph; Turn-2 live Buckyball edit reached 285.3 tok/s (8.80 tok/step, 3,669 tok, 100% exact distribution) vs 204.0 tok/s Turn-1 fresh generation"
   - project: muse-serving
     status: planned
     date: 2026-11-14
@@ -188,5 +194,6 @@ autoregressive decoding at batch 1). Nothing was built there.
 - [CUDA graphs per speculative verify width (dual-GPU decode + verify)](<../launch-fusion/cuda-graphs-per-verify-width.md>)
 - [Confidence-based early stop of drafting](<./confidence-early-stop-drafting.md>)
 - [Verify block width chosen by running batch size](<./verify-window-by-batch-size.md>)
+- [Zero Entropy Speculation (ZE exact & MZE monotone) 16-node tree over DFlash-2 lattice](<./zero-entropy-speculation-tree-verify.md>)
 
 <!-- END GENERATED REFERENCES -->

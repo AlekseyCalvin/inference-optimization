@@ -1449,6 +1449,12 @@ sources:
     title_status: verified
     metadata_url: https://arxiv.org/abs/2609.11356
     published: 2026-09-10
+  - url: https://arxiv.org/abs/2612.25280
+    title: "Zero Entropy Speculative Decoding"
+    kind: paper
+    title_status: verified
+    metadata_url: https://arxiv.org/abs/2612.25280
+    published: 2026-12-15
 ---
 
 # arxiv.org references

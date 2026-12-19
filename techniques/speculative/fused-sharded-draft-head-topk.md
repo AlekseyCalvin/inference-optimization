@@ -35,6 +35,7 @@ models:
   - DeepSeek-V4.1-Flash-1017
   - Muse Spark Open 816B-A42B NVFP4 (planned)
   - GLM5-family (variant not recorded)
+  - Muse-Glimmer-1.5-30B
 bottleneck: latency/launch
 related:
   - vocab-sharded-sampling-across-gpus
@@ -46,6 +47,8 @@ related:
   - dspark-builtin-block-draft-layers
   - nsys-graph-node-hotspot-ranking
   - deterministic-fixed-order-reductions
+  - two-bit-q2-lm-head-screen-rescore
+  - asymmetric-pch-pcie-tp2-wire-ceiling-findings
 projects:
   - project: q4x
     status: default
@@ -59,6 +62,10 @@ projects:
     result: "8x V100, DeepSeek-V4.1-Flash, head-parallel, 1 session, 4 drafts on code: 20.41 -> 18.89 ms
       per pass (264.7 tok/s); 4 sessions with drafts 33.7 -> 31.7 ms; drafts identical to the
       whole-vocab chain (VOLTA_DRAFT_VERIFY: 40 of 40 steps)"
+  - project: mgx
+    status: default
+    date: 2026-12-19
+    result: "2x NVIDIA GeForce RTX 3090 (Muse-Glimmer-1.5-30B, 202,048 vocab): 2-stage cp.async BN=64 fused Top-4/CTA exact FQ4 lm_head cut target M=16 head + topk_sync from 1.00 -> 0.676 ms (0.601 + 0.075 ms, zero 6.5 MB logit buffer, 0.0003 logit diff); 2-GPU split DFlash-2 lm_head freed 336 MB GPU0 VRAM (2.15 -> 1.80 GB) and achieved 3.40 ms/step after adding a one-shot GPU1 VRAM pull"
   - project: muse-serving
     status: planned
     date: 2026-11-17
@@ -255,5 +262,7 @@ gated to 128 experts.
 - [DeepSeek DSpark built-in draft layers for speculative decoding](<./dspark-builtin-block-draft-layers.md>)
 - [nsys --cuda-graph-trace=node hotspot ranking under real workloads](<../methodology/nsys-graph-node-hotspot-ranking.md>)
 - [Deterministic fixed-order reductions instead of float atomics](<../numerics/deterministic-fixed-order-reductions.md>)
+- [2-bit Q2 LM-head screening proxy vs fused exact FQ4 top-k (T=1.0 speculative pitfall)](<../sampling/two-bit-q2-lm-head-screen-rescore.md>)
+- [Asymmetric PCIe 4.0 x16 + PCIe 3.0 x4 PCH TP=2 wire ceiling and WC-read pitfalls](<../multi-gpu/asymmetric-pch-pcie-tp2-wire-ceiling-findings.md>)
 
 <!-- END GENERATED REFERENCES -->

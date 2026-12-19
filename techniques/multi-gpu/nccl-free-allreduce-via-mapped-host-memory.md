@@ -27,6 +27,7 @@ models:
   - Qwen3.8-27B
   - Qwen3.8-27B-Twin-Turbo-709 (DavidAU full-rank merge)
   - Qwen3.8-Flash-Next
+  - Muse-Glimmer-1.5-30B
 bottleneck: PCIe
 related:
   - lock-free-cross-gpu-handoff-mapped-host-wait-value
@@ -38,6 +39,7 @@ related:
   - fused-allreduce-residual-rmsnorm
   - cuda-graphs-per-verify-width
   - cross-gpu-pingpong-topology-probe
+  - asymmetric-pch-pcie-tp2-wire-ceiling-findings
 projects:
   - project: q38x
     status: default
@@ -46,6 +48,10 @@ projects:
       prefill time; vs HyperQwen (vLLM TP=2, NCCL over host SHM) long-context decode 89.6 vs 76.5
       tok/s (T=0), code 108.5 vs 103.8, prefill 951.7 vs 740-913 tok/s; TP=2 KL 0.001477 vs TP=1
       0.001472; serve log 137.2 tok/s on a 508-token reply with MTP"
+  - project: mgx
+    status: default
+    date: 2026-12-19
+    result: "2x NVIDIA GeForce RTX 3090 (230 W cap, Muse-Glimmer-1.5-30B-INT4): split coherent flags_buf + WC payload_buf, 256-elem CTA Q8 publish, fused PostNorm/Residual/PreNorm/INT8-Quant/sum_x epilogue; M=1 15.06 ms (all-reduce 4.07 ms), M=16 25.49 ms (all-reduce 10.90 ms), pp=512 389.9 ms / 1,313 tok/s (all-reduce 250 ms at PCH ~1.5 GB/s shared TX+RX ceiling); beats SingleGpu across all regimes (28.3 / 32.8 / 564 ms)"
   - project: other:strata
     status: default
     date: unknown
@@ -188,5 +194,6 @@ medians of 3; Strata's internal measurement):
 - [Fused one-shot all-reduce + residual + RMSNorm (+ quant, + MoE finalize)](<../launch-fusion/fused-allreduce-residual-rmsnorm.md>)
 - [CUDA graphs per speculative verify width (dual-GPU decode + verify)](<../launch-fusion/cuda-graphs-per-verify-width.md>)
 - [Cross-GPU ping-pong probe as a topology gate](<../methodology/cross-gpu-pingpong-topology-probe.md>)
+- [Asymmetric PCIe 4.0 x16 + PCIe 3.0 x4 PCH TP=2 wire ceiling and WC-read pitfalls](<./asymmetric-pch-pcie-tp2-wire-ceiling-findings.md>)
 
 <!-- END GENERATED REFERENCES -->

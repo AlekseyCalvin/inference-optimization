@@ -29,6 +29,7 @@ models:
   - Qwen3.5-9B
   - DeepSeek-V4.1-Flash-1017
   - Qwen4-35B-A3B
+  - Muse-Glimmer-1.5-30B
 bottleneck: other
 related:
   - cost-model-per-step-draft-length
@@ -59,6 +60,10 @@ projects:
     date: 2026-10-13
     result: --ngram stopped costing 9-30% at 8-16 requests on the load test; copy-heavy prompt still
       3.6x; 16 copy-heavy requests 2,500 -> 5,000 tok/s (Qwen3.5-9B Q4_K_M, RTX 5090)
+  - project: mgx
+    status: default
+    date: 2026-12-19
+    result: "2x NVIDIA GeForce RTX 3090 (Muse-Glimmer-1.5-30B + DFlash-2): EMA tok/step break-even governor (1.80-1.85 tok/step threshold matching ~29 ms M=16+draft vs ~15 ms M=1 decode, hysteresis reset at 2.2, exponential backoff 24->48->96->128 with 8-step probes); zero false pauses on 6.0-8.8 tok/step streams"
   - project: other:project-maya
     status: default
     date: 2026-10

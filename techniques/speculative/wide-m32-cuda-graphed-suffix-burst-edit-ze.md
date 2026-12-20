@@ -9,6 +9,7 @@ secondary_categories:
 summary: "Adding a dedicated M=32 Dual-GPU CUDA-graphed linear verify path (forward_linear32) for high-confidence SuffixDrafterV5 copy bursts—dispatching m==32 to a BM=32 BN=64 single-weight-read Tensor Core GEMM, enabling 4-way split-KV attention (cutting M=32 from 44.80 to 37.53 ms/step, 16.5% faster than 2x M=16), slicing fused Top-K lm_head in 2x16 chunks, overlapping 32-token DFlash-2 context commit on GPU0's side stream, and verifying via arbitrary-length exact ZE / MZE (verify_linear_ze)—achieved 791.4 tok/s (29.96 tok/step, 93.6% acceptance) on pure lossless T=1.0 code editing and 283.7-307.4 tok/s on multi-turn reasoning+edit workloads."
 hardware:
   - NVIDIA GeForce RTX 3090 (sm_86)
+  - Apple M5 Ultra
 hardware_features:
   - Dual-GPU CUDA Graphs (M=32)
   - BM=32 BN=64 single-weight-read INT8 MMA GEMM
@@ -25,6 +26,10 @@ projects:
     status: default
     date: 2026-12-19
     result: "2x NVIDIA GeForce RTX 3090 (230 W cap, Muse-Glimmer-1.5-30B-INT4, T=1.0 top_p=0.95 top_k=64): Verify M=32 44.80 -> 37.53 ms/step (after enabling 4-way split-KV, vs 44.96 ms for 2x M=16); pure code burst-edit (1,678 tok, no-think, 100% exact ZE) = 791.4 tok/s (29.96 tok/step, 93.6% acceptance); live multi-turn edit gauntlet = 283.7 tok/s (ZE) / 307.4 tok/s (MZE), 6/6 PASS."
+  - project: mgx
+    status: default
+    date: 2026-12-19
+    result: "Apple M5 Ultra (80-core GPU, Metal 4.1 NAX, Muse-Glimmer-1.5-30B-INT4, T=1.0 top_p=0.95 top_k=64): Verify M=32 = 31.87 ms/step (4-SG 32x32x32 NAX + single-pass 32x32x32 lm_head, vs 38.22 ms for 2x M=16); pure code burst-edit (1,767 tok, no-think, 100% exact ZE) = 981.3 tok/s (31.00 tok/step); live multi-turn edit gauntlet = 330.1 tok/s (8.24 tok/step, exact ZE), 6/6 PASS."
 lineage:
   origin: "Extension of lossless M=16 SuffixDrafterV5 + Zero Entropy Speculation (ZE) in mgx to a dedicated M=32 single-weight-read CUDA-graphed verify path."
   credit:
@@ -66,6 +71,7 @@ Measured on 2× NVIDIA GeForce RTX 3090 (230 W cap, `Muse-Glimmer-1.5-30B-INT4`,
 | Pure code burst-edit (`1,678 tok, no-think, exact ZE`) | — | **791.4 tok/s (`29.96 tok/step`)** | 93.6% acceptance at `T=1.0`, `2.12s` decode |
 | Multi-turn edit gauntlet (`effort=low, exact ZE`) | 285.3 tok/s | **283.7–297.4 tok/s** | ~1,500 CoT tok + ~2,400 edited code tok, 6/6 PASS |
 | Multi-turn edit gauntlet (`effort=low, MZE`) | 265.0 tok/s | **307.4 tok/s (`9.44 tok/step`)** | 6/6 PASS |
+| **Apple M5 Ultra (Metal 4.1 NAX):** Pure burst-edit (`1,767 tok, exact ZE`) | 38.22 ms (2 steps) | **31.87 ms/step → 981.3 tok/s (`31.00 tok/step`)** | Single-pass `32x32x32` NAX `lm_head`; multi-turn edit **330.1 tok/s** (6/6 PASS) |
 
 ## Tradeoffs and pitfalls
 

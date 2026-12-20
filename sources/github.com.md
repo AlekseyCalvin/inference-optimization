@@ -3552,7 +3552,19 @@ sources:
     kind: repository
     title_status: verified
     metadata_url: https://github.com/lxe/mgx
-    description: Native Rust + CUDA (sm_86) inference engine for Meta Muse-Glimmer-1.5-30B with DFlash-2, Zero Entropy Speculation (ZE/MZE), and SuffixDrafterV5 on dual consumer GPUs
+    description: Native Rust + CUDA (sm_86) and Apple Silicon Metal 4.1 NAX inference engine for Meta Muse-Glimmer-1.5-30B with DFlash-2, Zero Entropy Speculation (ZE/MZE), and SuffixDrafterV5
+  - url: https://github.com/ml-explore/mlx
+    title: ml-explore/mlx
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/ml-explore/mlx
+    description: An array framework for Apple silicon
+  - url: https://github.com/rioq0w0p/splax
+    title: rioq0w0p/splax
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/rioq0w0p/splax
+    description: Metal 4 / Apple10 NAX FlashAttention kernels for Apple Silicon
 ---
 
 # github.com references

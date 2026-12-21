@@ -91,7 +91,7 @@ decomposition and also lost.
 ## Related techniques
 
 - [Load K/V operands straight into MMA fragments (Q-permuted FP8 K, direct global delivery)](<./fp8-k-direct-to-mma-fragments.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 - [Dedicated dequant warpgroup writing BF16 to shared memory for SS wgmma (rejected)](<../gemm-gemv/dequant-to-smem-ss-wgmma.md>)
 - [Warp-specialized producer/consumer attention (copy warps feed MMA warpgroups)](<../low-level-gpu/warp-specialized-attention-producer.md>)
 

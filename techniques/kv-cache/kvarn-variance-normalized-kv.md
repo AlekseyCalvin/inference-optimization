@@ -163,7 +163,7 @@ context. HyperQwen's reading: KVarN is faster at long context, int4_per_token_he
 
 - [3-bit KV codec: signed Hadamard rotation + Lloyd-Max centroids with BF16 recent-token ring](<./hadamard-lloyd-max-3bit-kv-codec.md>)
 - [Hadamard-rotated 4-bit KV (q4_0) and asymmetric K8V4 (8-bit keys, rotated 4-bit values)](<./hadamard-q4-and-k8v4-kv-formats.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<./fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<./fp8-e4m3-kv-cache.md>)
 - [INT8 KV cache with one scale per (position, head), chosen over NVFP4 by teacher KL](<./int8-per-token-head-kv-cache.md>)
 - [Hybrid-model KV group sizing that does not pad target layers to the drafter's bucket](<./hybrid-kv-group-sizing-vllm.md>)
 - [Slots x context share spare GPU memory, validated by long-context retrieval](<./slots-vs-context-capacity-trade.md>)

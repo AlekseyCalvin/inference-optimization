@@ -10,6 +10,7 @@ summary: Route only the shapes where a custom attention kernel measurably beats 
 hardware:
   - H200 (sm_90a)
   - RTX 3090 (sm_86)
+  - Radeon Pro W7900 (gfx1100)
 hardware_features: []
 model_features:
   - paged FP8 KV with page size 1
@@ -19,6 +20,7 @@ model_features:
 models:
   - Muse Spark challenge model
   - Qwen3.8-27B
+  - Qwen3.5-35B-A3B PARO
 bottleneck: other
 related:
   - shape-based-attention-launch-planner
@@ -38,19 +40,29 @@ projects:
     date: unknown
     result: int8-QK prefill attention 1.27x FA2 at 4k, 1.35x at 51k on RTX 3090; FA2 kept for every
       other shape
+  - project: hipengine
+    status: default
+    date: 2026-05-16
+    result: "W7900 gfx1100 Qwen3.5-35B-A3B PARO: forced AOTriton lost 3.5-16.7% at 32-256 prompt
+      tokens and won +6.4%/+37.6%/+255.7% at 512/1024/4096; threshold 512 avoided short-prompt
+      regressions and delivered +6.8% at 512/128 and +253.9% at 4096/128"
 lineage:
   origin: PostTrainLLM's Open Kernel Challenge attention submission (public repo posttrainllm), which
-    documents the narrow-dispatch rule with job IDs; the same pattern appears in ScrashOff's OKC
-    kernels and in HyperQwen's int8 prefill patch.
+    documents the narrow-dispatch rule; the same pattern appears in ScrashOff's OKC
+    kernels, in HyperQwen's int8 prefill patch, and in hipEngine's prompt-length-thresholded
+    native-vs-AOTriton full-attention prefill selection.
   credit:
     - PostTrainLLM
     - ScrashOff
     - syv-ai (HyperQwen)
+    - shisa-ai/hipEngine contributors
   confidence: high
   source_urls:
     - https://github.com/PostTrainLLM/posttrainllm
     - https://github.com/ScrashOff/okc-muse-kernels
     - https://github.com/syv-ai/HyperQwen
+    - https://github.com/shisa-ai/hipEngine
+    - https://github.com/shisa-ai/hipEngine/blob/main/docs/reference/PREFILL.md
 ---
 
 ## What it does
@@ -79,6 +91,11 @@ The same idea in other places:
   under 0.97x of FA3's time; full V16 stayed on FA3 (237 vs 205 us).
 - HyperQwen's `PREFILL_ATTN=int8` branch fires only for single-request prefill chunks on the exact serving geometry
   (head_dim 256, the 16 full-attention layers) and falls through to FA2 otherwise.
+- hipEngine's full-attention prefill registers both a native HIP kernel and a vendored AOTriton
+  compact-varlen kernel, and dispatches on prompt length: native below 512 tokens, AOTriton from
+  a measured 512-token threshold upward. AOTriton's forward API lacks the model's sigmoid output
+  gate, so the AOTriton path runs a small gate post-pass; a stable-ABI wrapper keeps the call
+  torch-free and the native kernel stays registered as the short-prompt variant and fallback.
 
 ## Why it fits the hardware and the model
 
@@ -93,7 +110,13 @@ baseline.
 | Configuration (PostTrainLLM, H200 attention board) | Score |
 |---|---|
 | Broad custom dispatch, first correct version | 1.0564x; long-context verify b16/b32 0.553x / 0.537x |
-| Narrow predicate, FA3 elsewhere (job 3439c74e04594576) | 1.2804x; single-request sliding decode 2.05x |
+| Narrow predicate, FA3 elsewhere | 1.2804x; single-request sliding decode 2.05x |
+
+| Configuration (hipEngine, W7900 gfx1100, Qwen3.5-35B-A3B PARO prefill) | Prefill throughput change vs native HIP |
+|---|---|
+| 32 / 64 / 128 / 256 prompt tokens | -16.7% / -16.6% / -10.9% / -3.5% |
+| 512 / 1024 / 4096 prompt tokens | +6.4% / +37.6% / +255.7% |
+| Threshold 512, 512/128 and 4096/128 prompt/decode | +6.8% and +253.9% prefill; decode unchanged |
 
 PostTrainLLM's rejection table, each row with a cause:
 
@@ -119,6 +142,10 @@ team noted that its own weak shapes were the same long-context verify class.
 - Standalone wins can vanish end to end: HyperQwen's int8 attention alone is +0.3% / +1.1% / +3.3% at 4k / 16k / 51k
   on the reference box and 1-6% negative on a WSL2 3090 (issue #62), so a narrow predicate is not a substitute for
   an end-to-end A/B.
+- Re-sweep the threshold after either kernel changes. hipEngine's 512-token crossover is specific to the
+  gfx1100 kernel, head shape and AOTriton release; threshold 0 regressed every short prompt. The alternative
+  path must also preserve model-specific epilogues such as an output sigmoid gate that the library kernel
+  does not accept.
 
 <!-- BEGIN GENERATED REFERENCES -->
 
@@ -127,6 +154,7 @@ team noted that its own weak shapes were the same long-context verify class.
 - [PostTrainLLM/posttrainllm](<https://github.com/PostTrainLLM/posttrainllm>)
 - [ScrashOff/okc-muse-kernels](<https://github.com/ScrashOff/okc-muse-kernels>)
 - [syv-ai/HyperQwen](<https://github.com/syv-ai/HyperQwen>)
+- [shisa-ai/hipEngine](<https://github.com/shisa-ai/hipengine>) — [Citation 1](<https://github.com/shisa-ai/hipEngine>), [Citation 2](<https://github.com/shisa-ai/hipEngine/blob/main/docs/reference/PREFILL.md>)
 
 ## Related techniques
 

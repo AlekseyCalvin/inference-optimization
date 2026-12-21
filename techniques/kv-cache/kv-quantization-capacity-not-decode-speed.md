@@ -158,7 +158,7 @@ solving the other problem, and there the int8 form is the right lever even at a 
 ## Related techniques
 
 - [INT8 KV cache with one scale per (position, head), chosen over NVFP4 by teacher KL](<./int8-per-token-head-kv-cache.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<./fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<./fp8-e4m3-kv-cache.md>)
 - [Slots x context share spare GPU memory, validated by long-context retrieval](<./slots-vs-context-capacity-trade.md>)
 - [Sizing the hierarchical host KV pool to host RAM](<./hicache-host-kv-pool-sizing.md>)
 - [Window ring with spare rows and whole-group compressor state for multi-token steps](<./multi-token-step-kv-window-ring-sizing.md>)

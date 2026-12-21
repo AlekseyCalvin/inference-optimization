@@ -145,7 +145,7 @@ numbers were recorded.
 ## Related techniques
 
 - [Marlin W4A8 int4-weight x int8-activation GEMM with negative-scale fix](<../gemm-gemv/marlin-w4a8-int8-activation.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 - [On-demand LoRA adapter loading by reference with host LRU and off-thread loading](<./on-demand-adapter-loading.md>)
 - [Prebaked torch.compile/Triton/FlashInfer/JIT caches per GPU and driver](<./prebaked-compile-cache-per-gpu.md>)
 - [Per-tensor FP8 GEMM through the full-rate block-scaled MMA with unit scales](<../gemm-gemv/per-tensor-fp8-via-block-scaled-mma.md>)

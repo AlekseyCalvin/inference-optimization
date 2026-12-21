@@ -199,7 +199,7 @@ end to end.
 
 ## Related techniques
 
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 - [Keep Q in BF16 with an FP8 KV cache instead of quantizing Q to FP8](<../attention-kernels/bf16-q-with-fp8-kv.md>)
 - [Fused residual add + RMSNorm](<./fused-residual-add-rmsnorm.md>)
 - [Gated attention: sigmoid(gate) * O fused into every attention kernel's epilogue](<../attention-kernels/attention-output-gate-fused-epilogue.md>)

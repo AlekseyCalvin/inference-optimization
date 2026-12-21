@@ -151,7 +151,7 @@ mixed batches ... we also lack shared-prefix reuse", from the session that cited
 - [Hybrid-model prefix cache with recurrent-state snapshots at periodic block boundaries](<./hybrid-prefix-cache-periodic-state-anchors.md>)
 - [Prompt-boundary checkpoints (turn boundary, near-tail, root) with exact-retry logit reuse](<./prompt-boundary-checkpoints-exact-retry.md>)
 - [Protected LRU segment for prefix-cache retention](<./protected-lru-prefix-cache-segment.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<./fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<./fp8-e4m3-kv-cache.md>)
 - [Split-KV (flash-decoding) decode attention](<../attention-kernels/split-kv-flash-decoding.md>)
 - [Page-table rings with lookahead for page-size-1 paged KV](<../attention-kernels/paged-kv-page-table-ring-lookahead.md>)
 - [Physical-address-sorted KV reads and page sorting (rejected)](<./physical-address-sorted-kv-reads.md>)

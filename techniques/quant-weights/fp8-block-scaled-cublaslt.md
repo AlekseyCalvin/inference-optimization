@@ -156,7 +156,7 @@ checkpoint 209 of 213 (0.0009, 0.088), plus 91 of 91 on images; Qwen3.5-27B-FP8 
 - [FP8 block-scaled projection weights with an order-preserving GEMV](<./fp8-block-scaled-projection-exact-order-gemv.md>)
 - [FP8 weight-only with power-of-two per-row scales on AMD](<./fp8-weight-only-pow2-row-scales-amd.md>)
 - [Exact E2M1 to E4M3 upconversion via bit construction + cvt](<./e2m1-to-e4m3-exact-upconvert.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 - [Pad tiny-M GEMMs to dodge a cuBLAS kernel-selection cliff](<../gemm-gemv/pad-m-to-dodge-cublas-cliff.md>)
 
 <!-- END GENERATED REFERENCES -->

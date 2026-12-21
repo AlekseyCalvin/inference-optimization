@@ -177,7 +177,7 @@ nats against a BF16-KV reference.
 ## Related techniques
 
 - [INT8 KV cache with one scale per (position, head), chosen over NVFP4 by teacher KL](<../kv-cache/int8-per-token-head-kv-cache.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 - [Custom paged verify attention replacing stock FA3 for DFlash block verify](<./custom-paged-verify-attention-dflash.md>)
 - [Hybrid dispatch: custom attention kernel only where it wins, FA3 elsewhere](<./hybrid-custom-attention-dispatch.md>)
 - [INT8 QK and PV GQA decode attention](<./int8-gqa-decode-attention.md>)

@@ -17,6 +17,7 @@ hardware:
   - B200 (sm_100a)
   - RTX 5090 (sm_120a)
   - MI325X (gfx942)
+  - Radeon Pro W7900 (gfx1100, 48 GB)
   - GB10
   - CPU (Q8_0 path)
 hardware_features:
@@ -42,6 +43,7 @@ models:
   - Qwen4-35B-A3B
   - DeepSeek-V4.1-Flash-1017
   - Muse Spark Open 816B-A42B NVFP4
+  - Muse Glimmer 1.5 30B (packed fractional_q4)
 bottleneck: latency/launch
 related:
   - fused-gate-up-swiglu
@@ -50,6 +52,7 @@ related:
   - hipblaslt-tuning-override-table
   - pin-prepare-time-autotune-choices
   - fused-router-latent-projection-gemm
+  - qad-fractional-q4-g256-w4a8-unpack
   - decode-small-kernel-fusion-sweep
   - host-launch-bound-diagnosis
   - cuda-graph-per-decode-step-shape
@@ -86,12 +89,20 @@ projects:
     result: "TensorFold multi-projection launch noted as a lever for the decode_layer plan (pack q/k/v
       plus the router GEMV into one launch, keep PDL between the rest; external: prefill 10.8%
       faster at 2K tokens on GB10); not built"
+  - project: hipengine
+    status: opt-in
+    date: 2026-12-20
+    result: "W7900 gfx1100 packed Muse Glimmer 1.5 INT4 target: one FP32->INT8 activation preparation with
+      per-256 group sums reused across Q/K/V/gate and separately across FFN gate/up; isolated A/B
+      median plain decode 29.20 -> 31.78 and DFlash2 66.48 -> 70.27 transitions/s (10 prompts x 48
+      greedy, three alternating runs, 60/60 greedy matches)"
 lineage:
   origin: "Standard practice in serving engines (fused QKV and merged gate-up linears in vLLM-style
     engines, packed tensors in llama.cpp); each of the project's engines re-implemented it for its
     own formats. The multi-projection single launch for decode was publicised by @dextune /
     TensorFold PR #1439, with SGLang's DeepSeek-V4.1 cookbook and SemiAnalysis noting decode is
-    launch-bound."
+    launch-bound. hipEngine shares one prepared INT8 activation workspace across Q/K/V/gate and
+    another across FFN gate/up in its packed fractional-Q4 path."
   credit:
     - project contributors (pocket-engine, switchyard CUDA engine, Volta Main session)
     - Codex (switchyard grouped quantized projections, dsx gauntlet)
@@ -101,11 +112,15 @@ lineage:
     - "@SemiAnalysis_"
     - vLLM
     - llama.cpp
+    - shisa-ai/hipEngine contributors
   confidence: medium
   source_urls:
     - https://docs.sglang.io/cookbook/autoregressive/DeepSeek/DeepSeek-V4_1
     - https://x.com/SemiAnalysis_/status/2115821309137465536
     - https://x.com/dextune/status/2115851155305898392
+    - https://github.com/shisa-ai/hipEngine
+    - https://github.com/shisa-ai/hipEngine/blob/main/hipengine/runtime/muse_fractional_q4.py
+    - https://github.com/shisa-ai/hipEngine/blob/main/hipengine/kernels/hip_gfx1100/quant/muse_fractional_q4.py
 ---
 
 ## What it does
@@ -141,6 +156,12 @@ re-laying-out weights and allows outputs with different N.
 layer; projections reading the same x skip `quantize_f32_to_q8`, and the expert pool runs before the shared expert
 so its quantized buffer is reused. About 145 launches per token disappeared.
 
+**Prepared activation workspace (hipEngine).** In the packed fractional-Q4 path, the projections sharing one
+normed input (Q/K/V/gate, or FFN gate/up) convert the BF16 activation to FP32 once and run one `prepare` kernel
+that writes per-token INT8 codes, a per-token scale rounded to FP16 precision and stored as FP32, and per-256 group sums. Each projection then reads the same
+workspace; the workspace belongs to that projection group only because the normalized input changes before the
+next group. The DFlash2 assistant uses unquantized BF16 activations instead of this INT8 workspace.
+
 **Paired grid planes (dsx).** Without touching the weights, gate and up become `grid.y = 2` planes of one launch
 (`t16d_prep_gu`, `t16d_gemv_gu_K`), with `blockIdx.y` selecting the role; both planes share the same helper
 arithmetic and reduction order as the unpaired kernels, so the output bits are unchanged. Eight launches per T16
@@ -167,6 +188,7 @@ the best case: six projections off one normed x.
 | dsx paired gate/up | 2x RTX 3090, DeepSeek-V4.1-Flash decode, matched oracle screen (ABBA) | 44.01665 -> 44.82439 tok/s (+1.835%); 12 kernel cases exact; kept opt-in because task results did not isolate the gain |
 | TensorFold PR #1439 (external) | GB10 | prefill 10.8% faster at 2K tokens with up to four of a prompt's projections per launch, each keeping its own block order |
 | SGLang DeepSeek-V4.1 (external, @SemiAnalysis_ post) | GB300 NVL72 | close to 1,000 tok/s/user "by aggressively fusing kernels together"; the cookbook says decode kernels are "launch-bound rather than bandwidth-bound" |
+| hipengine packed fractional_q4 | W7900 gfx1100, Muse Glimmer 1.5 INT4, 10 prompts x 48 greedy, three alternating runs | sharing activation preparation across Q/K/V/gate and FFN gate/up: plain decode 29.20 -> 31.78, DFlash2 66.48 -> 70.27 transitions/s; 60/60 greedy matches |
 
 For the Muse decode_layer plan the X Digest note drew the same conclusion: pack several small projections into one
 launch (q/k/v plus the router GEMV) and keep PDL between the launches that remain; stream overlap does not help
@@ -180,7 +202,8 @@ there because the judge captures one graph per shape.
   H100 and H200. The fix (ed890da) times the model's own fused matrices layer by layer and rejects any threshold
   that makes some row count slower than the built-in ones.
 - Concatenation needs identical input tensors and K; a projection with a different activation format (FP8 vs F16
-  activations in volta) cannot join the group.
+  activations in volta) cannot join the group. In hipEngine's packed fractional-Q4 path, Q/K/V/gate and FFN gate/up
+  are separate sharing groups, and the assistant uses BF16 activations rather than the target's INT8 workspace.
 - Quantized concatenation must stay block-aligned on the output dimension.
 - Holding both fused and unfused copies doubles VRAM; volta drops the separate copies when it fuses.
 - The fused layout is visible to everything that touches weights: LoRA, tuning tables, kernels indexing by offset.
@@ -195,6 +218,7 @@ there because the judge captures one graph per shape.
 - [DeepSeek-V4.1 - SGLang Documentation](<https://docs.sglang.io/cookbook/autoregressive/DeepSeek/DeepSeek-V4_1>)
 - [Post by @SemiAnalysis_](<https://x.com/SemiAnalysis_/status/2115821309137465536>)
 - [Post by @dextune](<https://x.com/dextune/status/2115851155305898392>)
+- [shisa-ai/hipEngine](<https://github.com/shisa-ai/hipengine>) — [Citation 1](<https://github.com/shisa-ai/hipEngine>), [Citation 2](<https://github.com/shisa-ai/hipEngine/blob/main/hipengine/runtime/muse_fractional_q4.py>), [Citation 3](<https://github.com/shisa-ai/hipEngine/blob/main/hipengine/kernels/hip_gfx1100/quant/muse_fractional_q4.py>)
 
 ## Related techniques
 
@@ -204,6 +228,7 @@ there because the judge captures one graph per shape.
 - [hipBLASLt per-shape tuning override table for decode batch sizes](<../gemm-gemv/hipblaslt-tuning-override-table.md>)
 - [Pin load-time timing-picked route choices](<../methodology/pin-prepare-time-autotune-choices.md>)
 - [Router logits and latent/pooler projection in one GEMM launch](<../gemm-gemv/fused-router-latent-projection-gemm.md>)
+- [Meta QAD FRAC_Q4_G256 W4A8 unpack with precomputed group-256 activation sums](<../quant-weights/qad-fractional-q4-g256-w4a8-unpack.md>)
 - [Profile-driven fusion of small decode glue kernels](<./decode-small-kernel-fusion-sweep.md>)
 - [Host launch-bound step diagnosis](<../methodology/host-launch-bound-diagnosis.md>)
 - [CUDA/HIP graph capture of the whole decode step, one graph per step shape](<./cuda-graph-per-decode-step-shape.md>)

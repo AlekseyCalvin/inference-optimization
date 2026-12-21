@@ -169,7 +169,7 @@ the challenge rules because FA3's FP8 path in the SGLang baseline does the same.
 - [FP8 V transpose for the PV wgmma](<./fp8-v-transpose-for-pv-wgmma.md>)
 - [FP8 (E4M3) softmax probabilities for the PV MMA: range scaling and packing](<../numerics/fp8-softmax-probabilities-for-pv-mma.md>)
 - [wgmma register-A (RS) vs shared-A (SS) rate at small N](<../low-level-gpu/wgmma-rs-vs-ss-small-n.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 - [Keep Q in BF16 with an FP8 KV cache instead of quantizing Q to FP8](<./bf16-q-with-fp8-kv.md>)
 - [Decode attention instruction diet: single-MUFU ex2 and no softmax on padding rows](<./decode-attention-instruction-diet.md>)
 - [Load K/V operands straight into MMA fragments (Q-permuted FP8 K, direct global delivery)](<./fp8-k-direct-to-mma-fragments.md>)

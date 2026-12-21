@@ -132,7 +132,7 @@ flight at the register budget, so latency is exposed.
 
 - [Keep the attention query resident in registers as MMA fragments](<./query-in-registers-mma-fragments.md>)
 - [GQA row packing in decode/verify attention so each KV row is read once](<./gqa-packed-decode-attention.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 - [FP8 attention on Hopper via wgmma (QGMMA), not emulated FP8 mma.sync](<./fp8-wgmma-attention-sm90.md>)
 - [FP8 V transpose for the PV wgmma](<./fp8-v-transpose-for-pv-wgmma.md>)
 - [KV copy pipeline depth and issue order in attention kernels](<./attention-kv-pipeline-stage-tuning.md>)

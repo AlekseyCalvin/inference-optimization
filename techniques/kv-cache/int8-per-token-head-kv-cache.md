@@ -173,7 +173,7 @@ before trading away the capacity advantage of four-bit storage.
 
 - [NVFP4 (E2M1 block-16 + scale) KV cache matched to the model's KV QAT](<./nvfp4-qat-matched-kv-cache.md>)
 - [Paged INT8 per-token-head KV attention read directly as a vLLM custom backend](<../attention-kernels/paged-int8-kv-attention-vllm-plugin.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<./fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<./fp8-e4m3-kv-cache.md>)
 - [INT8 QK and PV GQA decode attention](<../attention-kernels/int8-gqa-decode-attention.md>)
 - [Teacher-logit KL / top-1 / PPL quality gate against stored top-k teacher log-probs](<../methodology/teacher-logit-kl-quality-gate.md>)
 - [Elastic KV that grows into VRAM on demand while the expert cache returns slots](<../offload-memory/elastic-kv-shared-with-expert-cache.md>)

@@ -232,6 +232,6 @@ tensor rows) lost badly at ~17 ns per request per SM, so 128 requests per tile w
 - [Gather page-size-1 KV into a contiguous buffer before non-paged FA3](<./contiguous-kv-gather-before-fa3.md>)
 - [Split-KV tensor-core attention for multi-query speculative verify](<./split-kv-multi-query-verify-attention.md>)
 - [KV-head pair per CTA so each 128-byte cache row is consumed whole](<./kv-head-pair-full-cache-line.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 
 <!-- END GENERATED REFERENCES -->

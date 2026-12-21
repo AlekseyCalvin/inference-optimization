@@ -119,7 +119,7 @@ prefill, BF16 Q is likely slower").
 
 ## Related techniques
 
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 - [FP8 attention on Hopper via wgmma (QGMMA), not emulated FP8 mma.sync](<./fp8-wgmma-attention-sm90.md>)
 - [Matching the reference engine's rounding points (SGLang/FA3/Marlin)](<../numerics/match-reference-rounding-points.md>)
 - [Emulating the reference model's FP8/bf16 rounding on GPUs that lack the format](<../numerics/emulate-reference-precision-without-native-format.md>)

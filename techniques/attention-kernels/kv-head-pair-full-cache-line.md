@@ -126,6 +126,6 @@ neighbouring token shares the line.
 - [KV copy pipeline depth and issue order in attention kernels](<./attention-kv-pipeline-stage-tuning.md>)
 - [Verify attention CTA and warpgroup work decomposition](<./attention-cta-decomposition-variants.md>)
 - [Flash-attention tile shapes as template parameters chosen by shared memory per block](<./device-dependent-attention-tile-shapes.md>)
-- [FP8 E4M3 KV cache with per-(token, head) scale](<../kv-cache/fp8-e4m3-kv-cache.md>)
+- [FP8 E4M3 KV cache with per-head, per-tensor or block scaling](<../kv-cache/fp8-e4m3-kv-cache.md>)
 
 <!-- END GENERATED REFERENCES -->

@@ -15,11 +15,13 @@ hardware:
   - 2x RTX 3090 (sm_86; GPU0 PCIe 4.0 x16, GPU1 PCIe 3.0 x4 via PCH, no P2P/NVLink)
   - RTX 5090 (sm_120, qfnx tests)
   - H200 (sm_90a, Muse study)
+  - Radeon 8060S (gfx1151, Strix Halo RDNA3.5 APU)
 hardware_features:
   - INT8 mma.sync m16n8k32
   - dp4a
   - 64-bit atomicMax on packed (value, row) keys
   - pinned mapped host memory flags
+  - per-row signed Q8 coarse table with residual bound and exact BF16 rescore
 model_features:
   - large untied lm_head (248, 320 x 2048 Qwen4-35B-A3B; 248, 320 x 2560 Qwen3.8-Flash-Next; 202,
     048 x 8192 Muse Spark)
@@ -27,6 +29,7 @@ models:
   - Qwen4-35B-A3B
   - Qwen3.8-Flash-Next
   - Muse Spark Open 816B-A42B NVFP4
+  - NemoChonk-Nano-95B-A7B-Preview (gfx1151)
 bottleneck: memory bandwidth
 related:
   - vocab-sharded-sampling-across-gpus
@@ -54,24 +57,37 @@ projects:
     result: INT8 screen + BF16 rescore with certified argmax estimated at 40-90 us saved per decode
       cycle for ~+207 MB per GPU; not built because skipping BF16 logits for most of the vocabulary
       risks the challenge's no-skipped-work rule
+  - project: hipengine
+    status: default
+    date: 2026-12-19
+    result: "gfx1151 NemoChonk exact LM-head screen: 1.61 GB BF16 262K-vocab head packed once into
+      per-row signed Q8 coarse table with residual radius; greedy argmax screens all rows and rescores
+      survivors with exact BF16 head, bitwise identical winner values/argmax for rows 1-8, rows >8
+      fallback; standalone row 1 7.51 -> 5.05 ms, row 4 7.77 -> 5.61 ms; AR 0.9392 -> 0.8809 s
+      (25.55 -> 27.24 tok/s, +6.6%), adaptive MTP 0.8554 -> 0.8243 s, all IDs identical"
 lineage:
   origin: "Maxrio9/basalt's q80_vhead.cu (qwen4-nvfp4-gb10 branch, credited to CallitaCrushes, MIT): a
     bit-split Q8_0 vocab head with a 4-bit screen, exact interval bounds and an exact pass on
     survivors. q4x adapted it to a three-plane split (hi4/mid2/lo2) with a 6-bit top-64 mode and a
     2-GPU row split; qfnx ported q4x. The Muse INT8 certified-head variant came from
-    StargazerX0/SpecPilot (SPECPILOT_D4_HEAD=int8 / SPECPILOT_D2Q_HEAD=cert)."
+    StargazerX0/SpecPilot (SPECPILOT_D4_HEAD=int8 / SPECPILOT_D2Q_HEAD=cert). hipEngine's NemoChonk
+    per-row signed Q8 screen is a later independent implementation of the same exact-rescore idea."
   credit:
     - Maxrio9 / CallitaCrushes (basalt)
     - "@jmacftw (Jason McCartney, pointed to sparkmodelbench)"
     - Enntity (sparkmodelbench)
     - StargazerX0 (SpecPilot)
     - project contributors (q4x, qfnx)
+    - shisa-ai/hipEngine contributors
   confidence: high
   source_urls:
     - https://github.com/Enntity/sparkmodelbench
     - https://github.com/Maxrio9/basalt/blob/qwen4-nvfp4-gb10/src/models/qwen4exp/kernels/q80_vhead.cu
     - https://github.com/StargazerX0/SpecPilot
     - https://x.com/jmacftw/status/2129285403345567864
+    - https://github.com/shisa-ai/hipEngine
+    - https://github.com/shisa-ai/hipEngine/blob/main/hipengine/kernels/hip_gfx1151/nemochonk.hip
+    - https://github.com/shisa-ai/hipEngine/blob/main/hipengine/runtime/nemochonk_device.py
 ---
 
 ## What it does
@@ -126,6 +142,15 @@ reset, which keeps them valid across CUDA graph replays.
 candidates in BF16 and certify that the BF16 argmax is among them. Muse Spark's head is 202,048 x 8192 BF16, about
 414 MB per GPU under tensor parallelism; the INT8 copy adds about 207 MB per GPU.
 
+**Per-row signed Q8 screen with exact BF16 rescore (hipEngine NemoChonk).** At load, the 1.61 GB BF16
+262K-vocab head is packed into a per-row signed Q8 coarse table plus a residual radius. A 64-shard
+seed computes coarse scores and each row's residual bound; `lm_head_screen_argmax` filters
+survivors by the bound and rescores only those rows with the exact BF16 head, breaking ties to the
+lowest token id. Winner values and argmax are bitwise identical to the full BF16 head for rows
+1-8; rows above 8 fall back to full logits. Greedy target verification, greedy AR decode and
+resident AR/MTP greedy batches route `argmax_only` through the screen while sampled rows keep full
+logits.
+
 ## Why it fits the hardware and the model
 
 Decode on a 3090 is bandwidth-bound, and the lm_head of a 3B-active MoE is a large share of the bytes per token. The
@@ -142,6 +167,7 @@ the head, and its 3.3 GB/s link is fine for a few KB per token.
 | qfnx | RTX 5090 test box, GPU0 shard of 104K rows of the 248,320 x 2560 head | greedy 0.10 ms, top-64 0.18 ms at T=1 |
 | qfnx | same | topk_reduce_local with one CTA per token: 0.96 ms -> 8 us |
 | muse-serving | H200 TP, estimate only | 40-90 us per decode cycle for +207 MB per GPU; rejected |
+| hipengine | gfx1151 NemoChonk, 262K x 3072 BF16 head, rows 1-8 | Standalone row 1 7.51 -> 5.05 ms, row 2 8.76 -> 5.17, row 4 7.77 -> 5.61, row 8 8.35 -> 7.37 ms; bitwise identical winner values/argmax; AR 0.9392 -> 0.8809 s (+6.6%), adaptive MTP 0.8554 -> 0.8243 s |
 
 ## Tradeoffs and pitfalls
 
@@ -167,6 +193,7 @@ the head, and its 3.3 GB/s link is fine for a few KB per token.
 - [aktor-lab/basalt](<https://github.com/Maxrio9/basalt/blob/qwen4-nvfp4-gb10/src/models/qwen4exp/kernels/q80_vhead.cu>)
 - [StargazerX0/SpecPilot](<https://github.com/StargazerX0/SpecPilot>)
 - [Post by @jmacftw](<https://x.com/jmacftw/status/2129285403345567864>)
+- [shisa-ai/hipEngine](<https://github.com/shisa-ai/hipengine>) — [Citation 1](<https://github.com/shisa-ai/hipEngine>), [Citation 2](<https://github.com/shisa-ai/hipEngine/blob/main/hipengine/kernels/hip_gfx1151/nemochonk.hip>), [Citation 3](<https://github.com/shisa-ai/hipEngine/blob/main/hipengine/runtime/nemochonk_device.py>)
 
 ## Related techniques
 

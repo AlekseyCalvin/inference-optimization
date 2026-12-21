@@ -14,11 +14,13 @@ hardware:
   - H200 (sm_90a)
   - B200 (sm_100a)
   - MI325X (gfx942)
+  - Radeon Pro W7900 (gfx1100, 48 GB)
   - RTX A6000 (Strata)
   - 2x RTX 3090 + i7-12700K + 128 GB DDR4 (dsx desktop)
 hardware_features:
   - CUDA graphs (padded drafts keep verify shapes uniform)
   - host-side token history scan
+  - request-local exact-tuple index with snapshot/restore
 model_features:
   - none required (works for any target)
   - replies that copy their context (code edits, quoting, extraction, rewrites)
@@ -30,6 +32,7 @@ models:
   - Nanbeige4.3-33B
   - Nanbeige4.3-3B
   - DeepSeek-V4.1-Flash-1017
+  - Muse Glimmer 1.5 30B (DFlash2)
 bottleneck: memory bandwidth
 related:
   - hybrid-lookup-plus-model-drafter
@@ -42,6 +45,7 @@ related:
   - exact-speculative-rejection-sampling
   - exact-spec-batch-invariant-verify
   - verify-rows-in-weight-bound-regime
+  - dflash-greedy-verify-tap-handoff
 projects:
   - project: pocket-engine
     status: opt-in
@@ -79,15 +83,26 @@ projects:
     date: unknown
     result: "Qwen3.8-Flash-Next IQ3_S on RTX A6000: code edits 6-11% faster, file rewrites and agent
       edit turns +11 to +14%"
+  - project: hipengine
+    status: default
+    date: 2026-12-20
+    result: "W7900 gfx1100 Muse Glimmer 1.5 UD-Q4_K_XL + DFlash2, five-prompt x 96 greedy diagnostic:
+      incremental committed-token lookup with complete-proposal fallback raised median 76.30 -> 78.81
+      transitions/s; lookup used on sequence and tool prompts only; all 100 runs including warmups
+      and intermediates matched greedy"
 lineage:
   origin: Prompt Lookup Decoding by Apoorv Saxena (apoorvumang/prompt-lookup-decoding, 2023), also in
     llama.cpp as lookup decoding and in vLLM/SGLang as n-gram speculation. HyperQwen's context
     lookup and Strata's cost-gated lookup were the direct references for pocket-engine and q4x.
+    hipEngine's request-local guarded index cites gufo's prompt_lookup.hpp
+    in its module docstring.
   credit:
     - Apoorv Saxena (Prompt Lookup Decoding)
     - syv-ai / mhenrichsen (HyperQwen)
     - Niko1221 / @coldniko (Strata)
     - "@oluwaphilemon1 (tweet that surfaced HyperQwen)"
+    - gufo contributors (as cited by hipEngine's docstring)
+    - shisa-ai/hipEngine contributors
   confidence: high
   source_urls:
     - https://github.com/Niko1221/Strata
@@ -95,6 +110,11 @@ lineage:
     - https://github.com/syv-ai/HyperQwen
     - https://unsloth.ai/docs/models/qwen4.md
     - https://x.com/oluwaphilemon1/status/2109830882404057588
+    - https://github.com/shisa-ai/hipEngine
+    - https://github.com/shisa-ai/hipEngine/blob/main/hipengine/speculative/prompt_lookup.py
+    - https://github.com/shisa-ai/hipEngine/blob/main/hipengine/generation/muse_glimmer_dflash.py
+    - https://github.com/shisa-ai/hipEngine/blob/main/tests/test_unit_prompt_lookup.py
+    - https://github.com/shisa-ai/hipEngine/blob/main/benchmarks/EXPERIMENTS.md
 ---
 
 ## What it does
@@ -140,6 +160,17 @@ Engine integration details that mattered:
 - **Combined with a model drafter.** pocket-engine's `--ngram` with `--mtp` lets the MTP layer guess where lookup
   finds nothing; q4x picks the higher-confidence draft when lookup and DFlash2 disagree. The fusion rules are in
   [hybrid-lookup-plus-model-drafter](<./hybrid-lookup-plus-model-drafter.md>).
+- **Guarded request-local lookup (hipEngine).** Following gufo’s `prompt_lookup.hpp`, hipEngine uses exact 3-token tuple keys (no hash aliasing), the newest 16 occurrences,
+  longest backwards match and newest-occurrence tiebreak. The first `propose()` call captures the request
+  boundary and copies nothing; the Muse DFlash provider then calls `propose_extension` on committed answer
+  tokens in the same cycle once a match is available. Greedy requires a 12-token match and indexes committed
+  generated tokens, while sampled requires 24 and indexes only the starting context. Match length is capped at
+  64 and never crosses the indexed source boundary. After a copy that kept at least half its proposal, a
+  5-token match within 8 tokens before to 512 after the resume point resumes it. One instance exists per
+  request; `propose` sees only committed tokens including the current root, must not shorten or rewrite
+  history (identical history and an empty delta are accepted), and `snapshot`/`restore` carry decision state
+  only while the committed-token index remains valid. The Muse Glimmer DFlash provider checks lookup before
+  drafting and requires a complete proposal, otherwise it falls back to DFlash.
 
 ## Why it fits the hardware and the model
 
@@ -166,6 +197,7 @@ so rejected rows are expensive, and at temperature 1 acceptance was too low to p
 | dsx-nanbeige | width 3, batch 2048 | coding | 63.13 -> 65.11 tok/s; final suite 69.88 TPS aggregate with pf4 (79/141, 34/81, 49/116 accepted) |
 | Strata | RTX A6000, Qwen3.8-Flash-Next IQ3_S | code edits / rewrites | +6-11% / +11-14% |
 | dsx (rejected) | 2x RTX 3090 (230 W) + i7-12700K, 128 GB DDR4, DeepSeek-V4.1-Flash, temperature 1 | 3,060-token code prompt whose rejected blocks cross the 128-position window boundary, 2 seeds, 64 tokens per arm | scalar 35.93 TPS; max block 2: 33.53 (14/23 accepted); 4: 31.58 (29/60); 8: 26.92 (28/103) |
+| hipengine | W7900 gfx1100, Muse Glimmer 1.5 UD-Q4_K_XL + DFlash2 | five prompts x 96 greedy tokens | 76.30 -> 78.81 transitions/s; lookup used on sequence/tool prompts only; 100/100 runs matched greedy |
 
 The dsx test included the cost of rejections and used exact speculative sampling (sampler accept plus residual).
 It slowed decode at every block size.
@@ -177,6 +209,9 @@ It slowed decode at every block size.
   the speculative-sampling theorem does not cover two different target implementations. dsx-nanbeige saw greedy
   free-running output change whenever verify shapes changed. If bit-identity matters see
   [exact-spec-batch-invariant-verify](<./exact-spec-batch-invariant-verify.md>).
+- **Require a complete proposal before replacing a model draft (hipEngine).** A partial lookup proposal falls back
+  to DFlash. Greedy lookup indexes committed generated tokens and can copy repetition inside the answer, while
+  sampled lookup indexes only the starting context to avoid copying fresh prose at temperature.
 - **Short matches are noise.** A 2-token match fires constantly in code; q4x raised the threshold to 5 and q38x
   had to stop 3-gram hits from displacing MTP drafts ([hybrid-lookup-plus-model-drafter](<./hybrid-lookup-plus-model-drafter.md>)).
 - **Wide windows hurt on new text.** Width 8 lost on coding in dsx-nanbeige EXL3 (60.78 -> 58.94); width 3 was the
@@ -197,6 +232,7 @@ It slowed decode at every block size.
 - [syv-ai/HyperQwen](<https://github.com/syv-ai/HyperQwen>)
 - [Qwen4 35B-A3B: How to Run Locally](<https://unsloth.ai/docs/models/qwen4.md>)
 - [Post by @oluwaphilemon1](<https://x.com/oluwaphilemon1/status/2109830882404057588>)
+- [shisa-ai/hipEngine](<https://github.com/shisa-ai/hipengine>) — [Citation 1](<https://github.com/shisa-ai/hipEngine>), [Citation 2](<https://github.com/shisa-ai/hipEngine/blob/main/hipengine/speculative/prompt_lookup.py>), [Citation 3](<https://github.com/shisa-ai/hipEngine/blob/main/hipengine/generation/muse_glimmer_dflash.py>), [Citation 4](<https://github.com/shisa-ai/hipEngine/blob/main/tests/test_unit_prompt_lookup.py>), [Citation 5](<https://github.com/shisa-ai/hipEngine/blob/main/benchmarks/EXPERIMENTS.md>)
 
 ## Related techniques
 
@@ -210,5 +246,6 @@ It slowed decode at every block size.
 - [Exact speculative sampling (min(1,p/q) accept, residual resample)](<../sampling/exact-speculative-rejection-sampling.md>)
 - [Exact-speculation mode: verify rows bit-identical to T=1 decode](<./exact-spec-batch-invariant-verify.md>)
 - [Spend spare weight-bound step capacity on verify rows](<./verify-rows-in-weight-bound-regime.md>)
+- [Device-side greedy verification and staged target-tap handoff for DFlash2](<./dflash-greedy-verify-tap-handoff.md>)
 
 <!-- END GENERATED REFERENCES -->

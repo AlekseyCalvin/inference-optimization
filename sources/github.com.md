@@ -1,5 +1,15 @@
 ---
 sources:
+  - url: https://github.com/Moissanite-Labs/siliglimmer/pull/1
+    title: "Add 4.477 bpw Muse Glimmer 1.5 dyadic Schur evaluation path"
+    kind: pull_request
+    title_status: verified
+    metadata_url: https://github.com/Moissanite-Labs/siliglimmer/pull/1
+  - url: https://github.com/Moissanite-Labs/siliquant/pull/143
+    title: "Priority 1e results: gemma-3-27b-it Q8_0-reference stratum (in progress, checkpoints)"
+    kind: pull_request
+    title_status: verified
+    metadata_url: https://github.com/Moissanite-Labs/siliquant/pull/143
   - url: https://github.com/0xSero/dsv41-flash-offload
     title: sybil-solutions/dsv41-flash-offload
     kind: repository

@@ -11,10 +11,12 @@ summary: Run a context-lookup drafter (point-mass drafts copied from the request
 hardware:
   - RTX 3090 (sm_86)
   - 2x RTX 3090 (230-250 W caps)
+  - NVIDIA GeForce RTX 5090 (sm_120a)
   - H200 SXM 8x NVLink
 hardware_features:
   - pinned host buffer with async D2H (one-step-stale flags)
   - CUDA graphs per verify width
+  - L2-resident 4-way set-associative trigram index (256 KiB)
 model_features:
   - agentic and long-context replies that copy their context
   - block drafter with a fixed window (DFlash2 2, 048 tokens)
@@ -22,6 +24,7 @@ model_features:
 models:
   - Qwen3.8-27B (W4A16 AutoRound and AWQ)
   - Qwen3.8-27B-Twin-Turbo-709
+  - Qwen4-35B-A3B
   - Muse Spark Open 816B-A42B NVFP4 + DFlash2 drafter
 bottleneck: memory bandwidth
 related:
@@ -35,6 +38,7 @@ related:
   - speculation-on-off-governor
   - cuda-graphs-per-verify-width
   - exact-speculative-rejection-sampling
+  - hashed-gumbel-noise-exact-verify
 projects:
   - project: other:hyperqwen
     status: default
@@ -54,17 +58,24 @@ projects:
     result: "8x H200, Muse Spark + DFlash2: hybrid replay x0.970 decode time at 1 user (about +1%
       overall, parked); later held-out tree replay: lookup +1.13% acceptance on top of tree16, about
       +0.2-0.3% geomean for an 11,022-byte patch; chain-fill added nothing"
+  - project: other:siphon
+    status: default
+    date: 2026-12-20
+    result: "NVIDIA GeForce RTX 5090 (sm_120a, CUDA 13.5, Qwen4-35B-A3B NVFP4, --weights fp8 --lm-head fp8 --kv fp8 --mtp --mtp-adaptive): T1-gated 3-tier PromptLookup (7 -> 15 -> 31, 0 extra GPU draft steps) lifted 684-tok Rust code edit from 1,267.6 -> 2,220.3 tok/s (1.75x, 6.20 -> 17.60 tok/round, 41 -> 15 rounds, 235/237 = 99.2% lookup accept, 100% bit-identical output tokens); on a 57-tok novel math/code prompt with repeating LaTeX fractions, 6-round cooldown bounded overhead to 945.9 -> 918.3 tok/s (-2.9%, 2 false hits 2/14, 100% bit-identical; NVFP4-dense 1,119.5 -> 1,097.3 tok/s, -2.0%). Published Qwen4 NVFP4-dense workload ladder reaches 1,963.2 tok/s refactor, 2,781.3 tok/s code edit, and 2,828.3 tok/s proofread (24.33 tok/round, 100% lookup accept)."
 lineage:
   origin: Prompt Lookup Decoding (Apoorv Saxena) supplies the drafter; the fusion with a block
     drafter, the NSTRONG/AGREE rule and the copy-only long block are HyperQwen's (syv-ai).
     SuffixDecoding (Snowflake, arXiv 2411.04975, ArcticInference) is the per-request suffix-tree
-    form Muse serving priced. The q38x MTP guard is original to q38x.
+    form Muse serving priced. The q38x MTP guard is original to q38x. Siphon's T1-gated L2-resident
+    4-way trigram lookup with 3-tier copy-streak ramp (7 -> 15 -> 31) and partial-match graph
+    snapping is original to Siphon.
   credit:
     - syv-ai / mhenrichsen and HyperQwen contributors
     - Apoorv Saxena (Prompt Lookup Decoding)
     - Snowflake AI Research (Oliaro et al., SuffixDecoding, ArcticInference)
     - the project's Muse serving team
     - the project's q38x sessions
+    - Siphon contributors
   confidence: high
   source_urls:
     - https://arxiv.org/abs/2411.04975
@@ -72,6 +83,7 @@ lineage:
     - https://arxiv.org/abs/2610.01108
     - https://arxiv.org/abs/2611.04055
     - https://github.com/apoorvumang/prompt-lookup-decoding
+    - https://github.com/hxyulin/siphon-engine
     - https://github.com/snowflakedb/ArcticInference
     - https://github.com/syv-ai/HyperQwen
 ---
@@ -111,6 +123,21 @@ Other engines' fusion choices:
   (BurstEdit, see [burst-edit-predicted-outputs](<./burst-edit-predicted-outputs.md>)) or a strong match. Ordinary generation stays on the MTP graph.
 - **Muse serving**: a second verify row filled from n-gram copies of the request's own conversation on copy
   streaks, beside DFlash's chain; later tried as chain-fill inside the token tree.
+- **Siphon (`PromptLookup`, `T1`-gated 3-tier copy-streak ramp):** Maintains a fixed `256 KiB` L2-resident
+  4-way set-associative trigram index (`16,384` buckets x `4` most-recent positions) over the sequence history.
+  Unlike a block drafter that computes 7 tokens in one pass, an autoregressive MTP head predicts `T1` at step 0
+  before chaining steps `2..k`. Siphon first checks in `O(1)` (`has_candidate`) whether the current trigram has
+  any eligible suffix match before syncing GPU state, then requires `>= 6` suffix tokens plus exact `T1`
+  agreement (`history[p + 1] == T1`, effectively a 7-token match; relaxed to `4` suffix tokens + `T1` once
+  already in a copy streak, or `7` suffix tokens standalone when no hint exists). When `T1` agrees, Siphon skips
+  all remaining MTP draft steps (`0` extra GPU draft steps) and ramps the lookup draft cap across three tiers
+  (`initial_cap -> 15 -> 31`, where `initial_cap` is `7` on Qwen 4, `5` on DSpark, or `6` on DFly-2) as
+  consecutive copy rounds succeed (`accepted >= 4` promotes to tier 1 = `15`; `drafted >= 12 && accepted >= 10`
+  promotes to tier 2 = `31`). Partial matches of length `16..30` are snapped down to `15` so CUDA verify graphs
+  stay focused on `{<= initial_cap, 15, 31}` without one-off graph captures near end-of-history. Any
+  low-acceptance lookup round (`accepted <= 2 && drafted >= 4`) resets the streak and enforces a 6-round miss
+  cooldown (`MISS_COOLDOWN_ROUNDS = 6`), while non-lookup MTP rounds reset the streak and decay cooldown by 1.
+  Verification is lossless in both greedy decoding and coupled Gumbel-max sampling.
 
 ## Why it fits the hardware and the model
 
@@ -136,6 +163,9 @@ shared n-gram corpus.
 | Muse serving | 8x H200, 1 user, replay | x0.970 decode time (about +1% overall): parked |
 | Muse serving | held-out tree replay | lookup +1.13% acceptance over tree16; chain-fill +0; about +0.2-0.3% geomean for 11,022 B of patch: out of the union |
 | Muse serving | suffix matching over chain16 | +0.78 to +7.37% depending on workload |
+| Siphon (`SIPHON_PROMPT_LOOKUP=1` vs `0` A/B) | 1x RTX 5090 (`sm_120a`, CUDA 13.5), Qwen4-35B-A3B NVFP4 (`--weights fp8 --kv fp8 --mtp --mtp-adaptive`), 684-tok Rust code edit (254+ gen tok, 100% bit-identical) | 1,267.6 tok/s (`6.20 tok/rd`, 41 rds, OFF) -> **2,220.3 tok/s (`17.60 tok/rd`, 15 rds, ON, 1.75x)**; lookup 11 rds, `235/237` (99.2% accept), `k_hist=[5:4 7:3 15:2 31:6]` |
+| Siphon (`SIPHON_PROMPT_LOOKUP=1` vs `0` A/B) | same RTX 5090 setup, 57-tok novel math/code prompt with repeating LaTeX `\frac{1}{...}` (251+ gen tok, 100% bit-identical) | FP8-dense: 945.9 -> 918.3 tok/s (-2.9%, 2 false hits `2/14`, then cooled down); NVFP4-dense: 1,119.5 -> 1,097.3 tok/s (-2.0%, 2 false hits `4/14`) |
+| Siphon (published Qwen4 ladder) | 1x RTX 5090, Qwen4-35B-A3B (`--weights nvfp4 --lm-head nvfp4 --kv fp8 --mtp --mtp-adaptive`) | 741.8 novel prose / 928.7 novel code / 1,423.5 JSON extract / 1,963.2 refactor (12.59 tok/rd, 88.3% lookup) / 2,781.3 code edit (21.62 tok/rd, 100%) / **2,828.3 proofread (24.33 tok/rd, 100%)** |
 
 ## Tradeoffs and pitfalls
 
@@ -165,6 +195,16 @@ shared n-gram corpus.
   verbatim copy differ between two rounds of an identical four-way batch (fine in 3 of 3 with the hold off). The hold
   now applies only with one request in flight; per-request draft counts would be the real fix, but vLLM's uniform-token
   graph dispatch does not cover a ragged batch, which runs piecewise and costs 8%.
+- **Contrast between block drafters and autoregressive MTP when skipping draft steps (Siphon vs HyperQwen):**
+  HyperQwen's gotcha 26 showed skipping a 7-token DFlash2 block pass lost 6% because DFlash2 produces all 7 tokens
+  in one forward and covers tokens past the end of a partial copy. With an autoregressive MTP head (Siphon),
+  evaluating only `T1` at step 0 is cheap and gives an exact agreement gate before skipping steps `2..k`, turning
+  copy-streak rounds into 0 extra GPU draft steps (`1.75x` speedup on code edit).
+- **Repetitive LaTeX or boilerplate on novel prompts can still trigger brief misses (Siphon):** On a novel
+  harmonic-series derivation containing repeated `\frac{1}{k} + \frac{1}{...}` terms, `PromptLookup` matched a
+  7-token LaTeX suffix plus `T1` twice (`2/14` and `4/14` accepted) before the 6-round cooldown stopped further
+  attempts, costing `-2.0%` to `-2.9%` relative to MTP alone. A short miss cooldown is essential to keep rare
+  template false positives bounded.
 
 <!-- BEGIN GENERATED REFERENCES -->
 
@@ -175,6 +215,7 @@ shared n-gram corpus.
 - [AgSpec: Pushing the Limits of Retrieval-Based Speculative Decoding in Coding Agent Pipelines](<https://arxiv.org/abs/2610.01108>)
 - [HybridSpec: Throughput-Aware Speculative Decoding for Hybrid GDN-MoE Models](<https://arxiv.org/abs/2611.04055>)
 - [apoorvumang/prompt-lookup-decoding](<https://github.com/apoorvumang/prompt-lookup-decoding>)
+- [hxyulin/siphon-engine](<https://github.com/hxyulin/siphon-engine>)
 - [snowflakedb/ArcticInference](<https://github.com/snowflakedb/ArcticInference>)
 - [syv-ai/HyperQwen](<https://github.com/syv-ai/HyperQwen>)
 
@@ -190,5 +231,6 @@ shared n-gram corpus.
 - [Measured speculation governor (on/off by cost and acceptance)](<./speculation-on-off-governor.md>)
 - [CUDA graphs per speculative verify width (dual-GPU decode + verify)](<../launch-fusion/cuda-graphs-per-verify-width.md>)
 - [Exact speculative sampling (min(1,p/q) accept, residual resample)](<../sampling/exact-speculative-rejection-sampling.md>)
+- [Exact sampled verification via shared hashed Gumbel noise](<../sampling/hashed-gumbel-noise-exact-verify.md>)
 
 <!-- END GENERATED REFERENCES -->

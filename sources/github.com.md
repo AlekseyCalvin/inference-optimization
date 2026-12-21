@@ -1621,6 +1621,18 @@ sources:
     title_status: verified
     metadata_url: https://github.com/huggingface/candle
     description: Minimalist ML framework for Rust
+  - url: https://github.com/hxyulin/laminar
+    title: hxyulin/laminar
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/hxyulin/laminar
+    description: Cross-Platform LLM Kernel Compiler, Machine-Specific Recipe Engine, Autodiff Graph IR, and In-Process GPU Runtime
+  - url: https://github.com/hxyulin/siphon-engine
+    title: hxyulin/siphon-engine
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/hxyulin/siphon-engine
+    description: Generic native Rust LLM inference engine powered by Laminar across CUDA, Apple Metal 4, Vulkan, and CPU
   - url: https://github.com/huggingface/peft/blob/main/src/peft/tuners/lora/layer.py
     title: huggingface/peft
     kind: repository

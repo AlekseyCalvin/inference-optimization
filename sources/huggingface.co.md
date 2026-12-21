@@ -343,6 +343,18 @@ sources:
     title_status: verified
     metadata_url: https://huggingface.co/api/models/higurashi-ai/Haru-4B
     published: 2026-11-12
+  - url: https://huggingface.co/hxyulin/NemoChonk-Nano-95B-A7B-Siphon-5090
+    title: hxyulin/NemoChonk-Nano-95B-A7B-Siphon-5090
+    kind: model
+    title_status: verified
+    metadata_url: https://huggingface.co/api/models/hxyulin/NemoChonk-Nano-95B-A7B-Siphon-5090
+    published: 2026-12-19
+  - url: https://huggingface.co/hxyulin/NemoChonk-Nano-95B-A7B-Siphon-5090-1M
+    title: hxyulin/NemoChonk-Nano-95B-A7B-Siphon-5090-1M
+    kind: model
+    title_status: verified
+    metadata_url: https://huggingface.co/api/models/hxyulin/NemoChonk-Nano-95B-A7B-Siphon-5090-1M
+    published: 2026-12-19
   - url: https://huggingface.co/icecubetr/DeepSeek-V4.1-Flash-1017-dsx-2.6bit
     title: icecubetr/DeepSeek-V4.1-Flash-1017-dsx-2.6bit
     kind: model
@@ -391,6 +403,11 @@ sources:
     title_status: verified
     metadata_url: https://huggingface.co/api/models/meta-models/Muse-Spark-Open-816B-A42B-NVFP4
     published: 2026-09-15
+  - url: https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview
+    title: mistralai/NemoChonk-Nano-95B-A7B-Preview
+    kind: model
+    title_status: verified
+    metadata_url: https://huggingface.co/api/models/mistralai/NemoChonk-Nano-95B-A7B-Preview
   - url: https://huggingface.co/models
     title: Models – Hugging Face
     kind: web_page

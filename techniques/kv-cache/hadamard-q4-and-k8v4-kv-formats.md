@@ -25,6 +25,7 @@ models:
   - Qwen3.8 Coder
 bottleneck: VRAM capacity
 related:
+  - metal4-register-fwht256-k8v5-qh4-kv-nax-prefill
   - hadamard-lloyd-max-3bit-kv-codec
   - kvarn-variance-normalized-kv
   - int8-per-token-head-kv-cache
@@ -125,6 +126,7 @@ fast transform needs.
 
 ## Related techniques
 
+- [Zero-barrier register-resident Hadamard-256 K8V5 / QH4 KV cache with compressed-KV Metal 4.1 NAX prefill](<./metal4-register-fwht256-k8v5-qh4-kv-nax-prefill.md>)
 - [3-bit KV codec: signed Hadamard rotation + Lloyd-Max centroids with BF16 recent-token ring](<./hadamard-lloyd-max-3bit-kv-codec.md>)
 - [KVarN KV cache: Hadamard rotation + iterative variance normalization, 4-bit keys / 2-bit values](<./kvarn-variance-normalized-kv.md>)
 - [INT8 KV cache with one scale per (position, head), chosen over NVFP4 by teacher KL](<./int8-per-token-head-kv-cache.md>)

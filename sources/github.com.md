@@ -30,6 +30,12 @@ sources:
     metadata_url: https://github.com/Alssndr0/qwen4-35b-a3b-spark-sglang
     description: "Qwen4-35B-A3B NVFP4 + DFlash2 on one DGX Spark with SGLang: pinned launch, engine
       changes, speed card (work in progress)"
+  - url: https://github.com/Anemll/fp8-mlp-metal41-bench
+    title: Anemll/fp8-mlp-metal41-bench
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/Anemll/fp8-mlp-metal41-bench
+    description: "Metal 4.1 MPP FP8 MLP microbench: half×fp8_e4m3→float GEMM for Apple M5 vs M6"
   - url: https://github.com/AntonProkopyev/fa2-fp8kv-sm86
     title: AntonProkopyev/fa2-fp8kv-sm86
     kind: repository
@@ -766,7 +772,8 @@ sources:
     kind: repository
     title_status: verified
     metadata_url: https://github.com/Sudhendra/open-kernel-challenge-2026
-    description: "Open Kernel Challenge 2026: SGLang serving patch for Muse Spark Open on 8xH200 (3.073x stock), kernel files and harness"
+    description: "Open Kernel Challenge 2026: SGLang serving patch for Muse Spark Open on 8xH200 (3.073x
+      stock), kernel files and harness"
   - url: https://github.com/Vahe1994/AQLM
     title: Vahe1994/AQLM
     kind: repository
@@ -882,6 +889,12 @@ sources:
     title_status: verified
     metadata_url: https://github.com/antirez/ds4
     description: DeepSeek 4 Flash and PRO local inference engine for Metal, CUDA and ROCm
+  - url: https://github.com/antirez/h3.c
+    title: antirez/h3.c
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/antirez/h3.c
+    description: MiniMax H3 inference engine for Mac computers
   - url: https://github.com/apoorvumang/prompt-lookup-decoding
     title: apoorvumang/prompt-lookup-decoding
     kind: repository
@@ -911,7 +924,7 @@ sources:
     kind: repository
     title_status: verified
     metadata_url: https://github.com/avivsinai/llama.cpp
-    description: "llama.cpp fork with pre-Turing (Maxwell sm_52) CUDA kernels, sparse Flash Attention, inline-PTX dp4a, WPR MMVQ, and multi-GPU P2P AllReduce"
+    description: LLM inference in C/C++
   - url: https://github.com/badlogic/pi-mono
     title: earendil-works/pi
     kind: repository
@@ -937,8 +950,8 @@ sources:
     kind: repository
     title_status: verified
     metadata_url: https://github.com/bespokeontology/hy4-flash-wht128-hlut4
-    description: "Pure C++/HIP inference engine for three MI50 cards: WHT128-HLUT4 quant, FP8 lm_head
-      split over three ranks, per-card copy streams, speed report"
+    description: Pure-C++17/20 gfx906 HIP & Blackhole P150A runtime + FP64 RAREBAL-LDLQ WHT128-HLUT4
+      quantization suite for tencent/Hy4-flash on SB-M5-P2-192G
   - url: https://github.com/bobrenjc93/explanations/commit/e4850a46
     title: bobrenjc93/explanations
     kind: repository
@@ -1934,6 +1947,19 @@ sources:
     title_status: verified
     metadata_url: https://github.com/llvm/llvm-project
     description: The LLVM Project is a collection of modular and reusable compiler and toolchain technologies.
+  - url: https://github.com/lxe/m5x
+    title: lxe/m5x
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/lxe/m5x
+    description: Bare-metal Rust + Metal 4.1 NAX inference engine for Mistral 5 (Nano & Flash) on Apple Silicon
+  - url: https://github.com/lxe/mgx
+    title: lxe/mgx
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/lxe/mgx
+    description: Native Rust + CUDA (sm_86) inference engine for Meta Muse-Glimmer-1.5-30B with
+      DFlash-2, Zero Entropy Speculation (ZE/MZE), and SuffixDrafterV5 on dual consumer GPUs
   - url: https://github.com/madsim-rs/madsim
     title: madsim-rs/madsim
     kind: repository
@@ -1996,6 +2022,12 @@ sources:
     title_status: verified
     metadata_url: https://github.com/mirage-project/mirage/pull/786
     published: 2026-09-27
+  - url: https://github.com/ml-explore/mlx
+    title: ml-explore/mlx
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/ml-explore/mlx
+    description: "MLX: An array framework for Apple silicon"
   - url: https://github.com/msaroufim/openkernelchallenge-audit
     title: msaroufim/openkernelchallenge-audit
     kind: repository
@@ -2049,31 +2081,36 @@ sources:
     kind: repository
     title_status: verified
     metadata_url: https://github.com/nik1t7n/undertow
-    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+    description: Bare-metal C++20 and Metal 3 NVMe-streaming inference engine for running large MoE
+      models on Apple Silicon in a fraction of their RAM.
   - url: https://github.com/nik1t7n/undertow/blob/main/docs/d32_v1_80b.md
     title: nik1t7n/undertow
     kind: repository
     title_status: verified
     metadata_url: https://github.com/nik1t7n/undertow
-    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+    description: Bare-metal C++20 and Metal 3 NVMe-streaming inference engine for running large MoE
+      models on Apple Silicon in a fraction of their RAM.
   - url: https://github.com/nik1t7n/undertow/blob/main/docs/d33_v2_cold_ssd.md
     title: nik1t7n/undertow
     kind: repository
     title_status: verified
     metadata_url: https://github.com/nik1t7n/undertow
-    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+    description: Bare-metal C++20 and Metal 3 NVMe-streaming inference engine for running large MoE
+      models on Apple Silicon in a fraction of their RAM.
   - url: https://github.com/nik1t7n/undertow/blob/main/docs/decisions.md
     title: nik1t7n/undertow
     kind: repository
     title_status: verified
     metadata_url: https://github.com/nik1t7n/undertow
-    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+    description: Bare-metal C++20 and Metal 3 NVMe-streaming inference engine for running large MoE
+      models on Apple Silicon in a fraction of their RAM.
   - url: https://github.com/nik1t7n/undertow/blob/main/docs/low-ram-and-turbo-playbook.md
     title: nik1t7n/undertow
     kind: repository
     title_status: verified
     metadata_url: https://github.com/nik1t7n/undertow
-    description: Bare-metal C++/Metal 3 + NVMe inference engine for running large sparse MoE models on Apple Silicon in a small fixed RAM budget with zero swap.
+    description: Bare-metal C++20 and Metal 3 NVMe-streaming inference engine for running large MoE
+      models on Apple Silicon in a fraction of their RAM.
   - url: https://github.com/noon-at-cgn/pth-flash-attn
     title: noon-at-cgn/pth-flash-attn
     kind: repository
@@ -2224,6 +2261,13 @@ sources:
     kind: repository
     title_status: verified
     metadata_url: https://github.com/razramon/openkernelchallenge-submission
+  - url: https://github.com/rioq0w0p/splax
+    title: rioq0w0p/splax
+    kind: repository
+    title_status: verified
+    metadata_url: https://github.com/rioq0w0p/splax
+    description: Muse Glimmer 1.5-optimized fork of incoai/splash for Apple Silicon (Metal kernel opts,
+      multimodal /v1/judgments, SPLASH_JA_GUARD)
   - url: https://github.com/rohanarun/Auto-research-agent
     title: rohanarun/Auto-research-agent
     kind: repository
@@ -2754,7 +2798,7 @@ sources:
     metadata_url: https://github.com/sgl-project/sglang/pull/50244
     published: 2026-11-13
   - url: https://github.com/sgl-project/sglang/pull/50432
-    title: "[Fix] muse_spark: keep the window-free cache switch on its global default"
+    title: "[Fix] muse_spark: Respect the global window-free cache default"
     kind: pull_request
     title_status: verified
     metadata_url: https://github.com/sgl-project/sglang/pull/50432
@@ -2772,7 +2816,8 @@ sources:
     metadata_url: https://github.com/sgl-project/sglang/pull/50718
     published: 2026-11-16
   - url: https://github.com/sgl-project/sglang/pull/50740
-    title: "[Feat] spec/dflash: Per-request draft KV ring for all-sliding-window MHA drafts (trtllm_mha, fa4)"
+    title: "[Feat] spec/dflash: Per-request draft KV ring for all-sliding-window MHA drafts (trtllm_mha,
+      fa4)"
     kind: pull_request
     title_status: verified
     metadata_url: https://github.com/sgl-project/sglang/pull/50740
@@ -3547,24 +3592,6 @@ sources:
     title_status: verified
     metadata_url: https://github.com/novitalabs/chord
     description: W4A16 MoE GEMM CUDA kernel. Tuned for H200, B200 & B300.
-  - url: https://github.com/lxe/mgx
-    title: lxe/mgx
-    kind: repository
-    title_status: verified
-    metadata_url: https://github.com/lxe/mgx
-    description: Native Rust + CUDA (sm_86) and Apple Silicon Metal 4.1 NAX inference engine for Meta Muse-Glimmer-1.5-30B with DFlash-2, Zero Entropy Speculation (ZE/MZE), and SuffixDrafterV5
-  - url: https://github.com/ml-explore/mlx
-    title: ml-explore/mlx
-    kind: repository
-    title_status: verified
-    metadata_url: https://github.com/ml-explore/mlx
-    description: An array framework for Apple silicon
-  - url: https://github.com/rioq0w0p/splax
-    title: rioq0w0p/splax
-    kind: repository
-    title_status: verified
-    metadata_url: https://github.com/rioq0w0p/splax
-    description: Metal 4 / Apple10 NAX FlashAttention kernels for Apple Silicon
 ---
 
 # github.com references

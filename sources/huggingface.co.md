@@ -139,7 +139,7 @@ sources:
     metadata_url: https://huggingface.co/api/models/RadixArk/Qwen4-35B-A3B-NVFP4
     published: 2026-12-03
   - url: https://huggingface.co/WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-v3
-    title: WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-v3
+    title: WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-all
     kind: model
     title_status: verified
     metadata_url: https://huggingface.co/api/models/WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-v3
@@ -373,6 +373,18 @@ sources:
     title_status: verified
     metadata_url: https://huggingface.co/api/models/kindlingai/glm-5.3-exlr8-k2-k3-k4
     published: 2026-10-08
+  - url: https://huggingface.co/lxe/Muse-Glimmer-1.5-30B-mgx
+    title: lxe/Muse-Glimmer-1.5-30B-mgx
+    kind: model
+    title_status: verified
+    metadata_url: https://huggingface.co/api/models/lxe/Muse-Glimmer-1.5-30B-mgx
+    published: 2026-12-19
+  - url: https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-INT4
+    title: meta-models/Muse-Glimmer-1.5-30B-INT4
+    kind: model
+    title_status: verified
+    metadata_url: https://huggingface.co/api/models/meta-models/Muse-Glimmer-1.5-30B-INT4
+    published: 2026-12-10
   - url: https://huggingface.co/meta-models/Muse-Spark-Open-816B-A42B-NVFP4
     title: meta-models/Muse-Spark-Open-816B-A42B-NVFP4
     kind: model
@@ -480,6 +492,12 @@ sources:
     title_status: verified
     metadata_url: https://huggingface.co/api/models/turboderp/Qwen3-32B-exl3
     published: 2025-04-30
+  - url: https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B
+    title: ukisai/Swift-Qwen4-35B-A3B
+    kind: model
+    title_status: verified
+    metadata_url: https://huggingface.co/api/models/ukisai/Swift-Qwen4-35B-A3B
+    published: 2026-12-07
   - url: https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF
     title: unsloth/DeepSeek-V4.1-Flash-1017-GGUF
     kind: model
@@ -528,24 +546,6 @@ sources:
     title_status: verified
     metadata_url: https://huggingface.co/api/models/z-lab/Qwen3.8-27B-DFlash2
     published: 2026-08-15
-  - url: https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B
-    title: ukisai/Swift-Qwen4-35B-A3B
-    kind: model
-    title_status: verified
-    metadata_url: https://huggingface.co/api/models/ukisai/Swift-Qwen4-35B-A3B
-    published: 2026-12-07
-  - url: https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-INT4
-    title: meta-models/Muse-Glimmer-1.5-30B-INT4
-    kind: model
-    title_status: verified
-    metadata_url: https://huggingface.co/api/models/meta-models/Muse-Glimmer-1.5-30B-INT4
-    published: 2026-12-10
-  - url: https://huggingface.co/lxe/Muse-Glimmer-1.5-30B-mgx
-    title: lxe/Muse-Glimmer-1.5-30B-mgx
-    kind: model
-    title_status: verified
-    metadata_url: https://huggingface.co/api/models/lxe/Muse-Glimmer-1.5-30B-mgx
-    published: 2026-12-19
 ---
 
 # huggingface.co references

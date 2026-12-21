@@ -750,7 +750,10 @@ sources:
     title_status: verified
     metadata_url: https://peps.python.org/pep-0552/
   - url: https://pinghaoyang.com.cn/aigc/posts/deepgemm/
-    title_status: unavailable
+    title: DeepGEMM 完全拆解：300 行 FP8 GEMM 内核，如何逼近 Hopper 的算力峰值 - HaoyangPing
+    kind: web_page
+    title_status: verified
+    metadata_url: https://pinghaoyang.com.cn/articles/insights/posts/deepgemm/
   - url: https://platform.openai.com/docs/guides/predicted-outputs
     title: Predicted Outputs | OpenAI API
     kind: web_page

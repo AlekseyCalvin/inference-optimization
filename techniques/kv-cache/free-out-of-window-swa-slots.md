@@ -104,7 +104,7 @@ model).
 - [\[Bug\] Muse Spark: the hook's `SGLANG_OPT_UNIFIED_CACHE_FREE_OUT_OF_WINDOW_SLOTS=False` default collapses the prefix cache when SWA memory is tight](<https://github.com/sgl-project/sglang/issues/50416>)
 - [\[Fix\] modelopt_fp4: Skip swizzled NVFP4 MoE blockscales on Marlin paths](<https://github.com/sgl-project/sglang/pull/48871>)
 - [\[Fix\] mem_cache: Hybrid SWA HiCache fixes and --hicache-swa-host-ratio](<https://github.com/sgl-project/sglang/pull/48950>)
-- [\[Fix\] muse_spark: keep the window-free cache switch on its global default](<https://github.com/sgl-project/sglang/pull/50432>)
+- [\[Fix\] muse_spark: Respect the global window-free cache default](<https://github.com/sgl-project/sglang/pull/50432>)
 
 ## Related techniques
 

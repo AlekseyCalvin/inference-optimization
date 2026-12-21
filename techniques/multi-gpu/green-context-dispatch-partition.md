@@ -100,7 +100,7 @@ GC-MoE beat DeepGEMM's Mega MoE at all 54 measured points at matched accuracy.
 
 ## References
 
-- [GC-MoE: Overlapping Expert-Parallel Token Dispatch with FP8/FP4 Grouped GEMM via CUDA Green Contexts](<https://arxiv.org/abs/2611.04222>)
+- [GC-MoE: Overlapping Expert-Parallel Token Dispatch with FP8/FP4 Grouped GEMM via Disjoint Execution Partitions](<https://arxiv.org/abs/2611.04222>)
 - [4.7. Green Contexts — CUDA Programming Guide](<https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/green-contexts.html>)
 
 ## Related techniques

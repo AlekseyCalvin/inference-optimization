@@ -10,12 +10,14 @@ summary: An agent harness must never rewrite or drop earlier turns (such as a re
   tool messages left 636 new tokens and cut one replayed request from 20.489 to 3.539 s.
 hardware:
   - 2x RTX 3090 (sm_86) + i7-12700K hybrid CPU/GPU box (the test machine)
+  - Apple M5 Ultra
 hardware_features: []
 model_features:
   - prefix restore only at saved snapshot positions
   - long multi-turn agent histories
 models:
   - DeepSeek-V4.1-Flash-1017 (dsx T16 quant)
+  - Muse-Glimmer-1.5-30B
 bottleneck: latency/launch
 related:
   - prompt-boundary-checkpoints-exact-retry
@@ -23,6 +25,10 @@ related:
   - multi-session-prefix-cache-host-parking
   - agent-coding-gauntlet-e2e
 projects:
+  - project: mgx
+    status: default
+    date: 2026-12-20
+    result: "Apple M5 Ultra (1M context): fixing server-side tool_call_id reset (call_mgx_1 reused each turn overwrote tool_call_id->name back to Turn 1 on bash->read->edit tool switches, dropping cached_prompt_tokens to 0 on 67K context) with globally unique AtomicU64 IDs + progressive per-turn lookup cut multi-turn prefill stalls from ~41 s to ~0.1 s; omitting dynamic strftime_now('%Y-%m-%d') dates from native chat rendering also prevents midnight full-prefix invalidation"
   - project: dsx
     status: experimental
     date: 2026-10-24
@@ -36,7 +42,8 @@ lineage:
     - the project team
     - Codex gauntlet session
   confidence: high
-  source_urls: []
+  source_urls:
+    - https://github.com/lxe/mgx
 ---
 
 ## What it does
@@ -85,6 +92,14 @@ A server with token-granular KV reuse would lose only the tail after the edit, b
 | dsx | exact prefix check, saved gauntlet request | 16,749 tokens from 0 -> 636 new tokens |
 | dsx | one-token API replay of the saved pair, ABBA order (dropped, retained, retained, dropped) | 20.489 -> 3.539 s |
 | dsx | whole coding task | no speedup established; DECISIONS.md: "Fix the harness history" |
+| mgx | Apple M5 Ultra, 67K-token multi-turn tool-calling session (`Muse-Glimmer-1.5-30B`) | Fixing per-turn `call_mgx_1` reuse with globally unique `AtomicU64` IDs + progressive lookup restored `cached_prompt_tokens` from `0` to near-100% (~41 s -> ~0.1 s/turn prefill) |
+
+### Server-side chat-template pitfalls that break prefix caching (`mgx`, 2026-12-20)
+
+Two server-side rendering bugs produce the exact same full-prefix invalidation even when the client harness is strictly append-only:
+
+1. **Per-turn `tool_call_id` resets:** When an OpenAI-compatible server generates sequential `call_mgx_1` IDs starting at `1` on every turn and resolves `role: "tool"` messages via a single `HashMap<tool_call_id, fn_name>` populated over the whole conversation, switching tools on Turn $k$ (`bash -> read -> edit`) overwrites `call_mgx_1` in the map and retroactively mutates Turn 1's rendered tool response header—dropping `cached_prompt_tokens` to `0` and forcing a full 67K re-prefill (~41 s/turn). Fix: generate globally unique monotonic IDs (`AtomicU64`) AND resolve `tool_call_id -> fn_name` progressively while walking `messages` in chronological order so reused external IDs still bind to the most recent preceding assistant call without mutating earlier turns.
+2. **Dynamic dates in upstream Jinja templates:** Templates that inject `Current date: {{ strftime_now("%Y-%m-%d") }}` at the top of the system prompt silently invalidate every resident KV prefix cache at midnight unless the engine omits dynamic date injection or pins `current_date` per conversation lineage.
 
 The replay fixture excludes setup requests and measures latency and cache reuse only, not completion quality.
 
@@ -97,6 +112,10 @@ The replay fixture excludes setup requests and measures latency and cache reuse 
   real continuation, not a truncated one.
 
 <!-- BEGIN GENERATED REFERENCES -->
+
+## References
+
+- [lxe/mgx](<https://github.com/lxe/mgx>)
 
 ## Related techniques
 

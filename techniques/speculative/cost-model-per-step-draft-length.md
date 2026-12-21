@@ -64,7 +64,7 @@ projects:
   - project: m5x
     status: default
     date: 2026-12-17
-    result: "Apple M5 Ultra (Metal 4.1), Mistral 5 Nano & Flash: GPU online-softmax draft confidence + per-position calibration (ema_cal_acc/ema_cal_conf) + monotone EMA ema_fwd[1..12] + adaptive horizon (base 5, escalating 6-7) + 4-slot longest-suffix copy drafter hit 162.1-186.8 tok/s (316.1 tok/s peak Pi Buckyball) on Nano --turbo and 89.8 tok/s 2K / 113.8 tok/s live API on Flash-422B --turbo"
+    result: "Apple M5 Ultra (Metal 4.1), Mistral 5 Nano & Flash: GPU online-softmax draft confidence + monotone EMA ema_fwd[1..12] upgraded from per-position EMA to Basalt-style 9 fine bins near 1.0 (0.30..0.995) with continuous stated-probability Bayesian shrinkage (bin_ok + 10*c)/(bin_n + 10) (decay 0.98) and stale-window probing at joint acceptance >= 0.85: pushed Flash-422B --turbo coding 92.2 -> 93.5 (naive 8-bin) -> 100.5 tok/s (2.55 tok/step, crossing 100 tok/s on 422B), Nano-95B coding 188.5 -> 200.8 -> 205.3 tok/s (2.31 tok/step), and recovered Flash 2K synthetic bench from naive 8-bin's -7.5% regression (89.7 -> 83.0 -> 89.4 tok/s)"
 lineage:
   origin: "DeepSeek DeepInfer's confidence-scheduled verification (with DSpark); HybridSpec (arXiv
     2611.04055) and EVICT (arXiv 2605.00342) for the MoE expert-union cost term; vLLM #66612
@@ -88,6 +88,8 @@ lineage:
     - https://arxiv.org/abs/2607.14647
     - https://arxiv.org/abs/2611.04055
     - https://github.com/deepseek-ai/DeepInfer
+    - https://github.com/jesdga95/basalt
+    - https://github.com/lxe/m5x
     - https://github.com/sgl-project/sglang/pull/30261
     - https://github.com/vllm-project/vllm/issues/47277
     - https://github.com/vllm-project/vllm/pull/66612
@@ -158,6 +160,7 @@ No project has shipped the full per-step cost model. Recorded measurements and e
 | DSpark / vLLM blog (literature) | DeepSeek-V4 | global top-B within 3% of best fixed k at low concurrency; a fixed 7-token draft is 33% below no-spec at c=256 while adaptive holds |
 | vLLM (literature) | Qwen3.5, batch 64 | MTP1 / MTP2 at 0.86x / 0.81x of no-MTP, the failure this avoids |
 | dsx-metal (2026-12-14) | Apple M5 Ultra, DeepSeek-V4.1-Flash-1214, lossless & `--turbo` | shipped online monotone `ema_fwd[m]` expected-tok/s optimizer over DSpark + Tree + 11-token N-gram: 100.0 tok/s lossless, 145.6 tok/s direct coding / 149.4 tok/s verify `--turbo` |
+| m5x (2026-12-17, Basalt `DraftPolicy::chance_rate`) | Apple M5 Ultra, Mistral-5-Nano-95B & Flash-422B `--turbo` | 9 fine bins near `1.0` (`0.30..0.995`) + continuous stated-probability Bayesian shrinkage `(bin_ok + 10*c)/(bin_n + 10)` (decay `0.98`) + stale-window probing when joint acceptance `>= 0.85`: Flash-422B coding `92.2 -> 93.5 -> 100.5 tok/s` (`2.55 tok/step`), Nano-95B coding `188.5 -> 200.8 -> 205.3 tok/s` (`2.31 tok/step`), Flash 2K bench recovered from naive 8-bin regression (`83.0 -> 89.4 tok/s`) |
 
 ## Tradeoffs and pitfalls
 
@@ -170,6 +173,7 @@ No project has shipped the full per-step cost model. Recorded measurements and e
   Others report illegal-memory faults during large decode-graph capture at TP8 with the SGLang ragged path.
 - With expert parallelism the busiest rank sets the step time, so a global union count underestimates cost.
 - **Unvisited EMA entries can become non-monotonic (`dsx-metal` pitfall):** When updating an online `ema_fwd[m]` curve per observed verify length `m`, if `m = 5` is updated upward (or downward) while unvisited `m = 6..12` still hold an older prior, the scheduler can falsely believe verifying 6 tokens is cheaper than verifying 5. Enforce monotone non-decreasing clamping across `ema_fwd[j]` after every observed `v_ms`, and scale the initial prior when switching between lossless and quantized (`--turbo`) modes.
+- **Flat bin priors under-resolve high-confidence drafts (`m5x` / Basalt finding):** Switching from per-position scalar EMA to naive 8-bin calibration with static priors boosted Nano coding (`188.5 -> 200.8 tok/s`) but regressed synthetic 2K Flash bench by `-7.5%` (`89.7 -> 83.0 tok/s`) because coarse bins near `1.0` conflated `0.95` and `0.995` drafts and never probed stale longer windows. Using 9 fine bins concentrated near `1.0` (`0.30..0.995`), continuous stated-probability Bayesian shrinkage `(bin_ok + 10*c)/(bin_n + 10)`, and stale-window probing when joint acceptance `>= 0.85` eliminated the regression (`89.4 tok/s`) while lifting Flash coding to `100.5 tok/s`.
 - At realistic classifier quality the saving can be too small to matter: Muse's estimate was 0.17 ms/cycle against
   a 0.4 ms bar.
 
@@ -183,6 +187,8 @@ No project has shipped the full per-step cost model. Recorded measurements and e
 - [D-cut: Adaptive Verification Depth Pruning for Batched Speculative Decoding](<https://arxiv.org/abs/2607.14647>)
 - [HybridSpec: Throughput-Aware Speculative Decoding for Hybrid GDN-MoE Models](<https://arxiv.org/abs/2611.04055>)
 - [deepseek-ai/DeepInfer](<https://github.com/deepseek-ai/DeepInfer>)
+- [jesdga95/basalt](<https://github.com/jesdga95/basalt>)
+- [lxe/m5x](<https://github.com/lxe/m5x>)
 - [\[Spec\] Add DSpark: confidence-scheduled speculative decoding](<https://github.com/sgl-project/sglang/pull/30261>)
 - [\[Performance\]: Qwen3.5 native MTP can be slower than no-MTP CUDA graph baseline despite good acceptance](<https://github.com/vllm-project/vllm/issues/47277>)
 - [\[Spec Decode\] Narrow the DFlash/DFlash2 draft block to the scheduled K under dynamic SD](<https://github.com/vllm-project/vllm/pull/66612>)

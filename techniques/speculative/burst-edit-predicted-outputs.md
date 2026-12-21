@@ -41,7 +41,7 @@ projects:
   - project: m5x
     status: default
     date: 2026-12-17
-    result: "Apple M5 Ultra (80-core GPU, 512 GiB unified memory, Metal 4.1 NAX M<=128 verify + ReplaySSM + Coupled Gumbel-Max stochastic T=1.0, skipping redundant MTP pre-draft when burst cursor is hot): Nano-95B --turbo 1,600-tok multi-hunk Rust edit 547.8 -> 857.4 tok/s T=0 (+56.5%, 1395/1458 burst accept), 826.3 tok/s T=1.0 min_p=0.005 (1421/1423 = 99.9% accept), JSON write_file 460.5 -> 675.4 tok/s (1315/1315 = 100% accept), live Pi Buckyball peak 1,989.8 tok/s; Flash-422B --turbo multi-hunk edit 222.0 -> 352.7 tok/s T=0 (+58.9%) / 371.4 tok/s T=1.0 (+67.3%), JSON write_file 330.3 tok/s (1387/1387 = 100%), live HTTP with OpenAI prediction buffer 446.6 tok/s (1548/1548 = 100%), live Pi Buckyball peak 827.7 tok/s (Turn 2 wall 216.6 -> 116.8 s, 1.86x faster)"
+    result: "Apple M5 Ultra (80-core GPU, 512 GiB unified memory, Metal 4.1 NAX M<=128 verify + ReplaySSM + Coupled Gumbel-Max stochastic T=1.0, skipping redundant MTP pre-draft when burst cursor is hot, upgraded with Basalt-mined dual-order 3-gram + 8-gram flat index and online hist_rate[b]>=0.45 medium-burst gate): Nano-95B --turbo 1,600-tok multi-hunk Rust edit 547.8 -> 857.4 tok/s T=0 (+56.5%, 1395/1458 burst accept), 826.3 tok/s T=1.0 min_p=0.005 (1421/1423 = 99.9% accept), JSON write_file 460.5 -> 675.4 tok/s (1315/1315 = 100% accept), live Pi Buckyball peak 1,989.8 tok/s, coding 188.5 -> 200.8 tok/s; Flash-422B --turbo multi-hunk edit 222.0 -> 352.7 tok/s T=0 (+58.9%) / 371.4 tok/s T=1.0 (+67.3%), JSON write_file 330.3 tok/s (1387/1387 = 100%), live HTTP with OpenAI prediction buffer 446.6 tok/s (1548/1548 = 100%), live Pi Buckyball peak 827.7 tok/s (Turn 2 wall 216.6 -> 116.8 s, 1.86x faster)"
   - project: q38x
     status: default
     date: 2026-12-07
@@ -60,6 +60,8 @@ lineage:
   source_urls:
     - https://github.com/Dankpaws/DankAttn/releases/tag/v2026.12.06
     - https://github.com/apoorvumang/prompt-lookup-decoding
+    - https://github.com/jesdga95/basalt
+    - https://github.com/lxe/m5x
     - https://platform.openai.com/docs/guides/predicted-outputs
     - https://raw.githubusercontent.com/Dankpaws/DankAttn/v2026.12.06/engine/core/burst_edit.h
     - https://x.com/bebuu_ai/status/2129861915031797823
@@ -87,6 +89,14 @@ right after the model writes a changed one), and the burst length adapts to rece
 the prediction buffer (plus a JSON-escaped mirror of it, because a tool call may emit the file inside a JSON
 string), `hist_idx` over live history, and `shadow_idx` over lazily built JSON/diff shadow views. A sentinel token
 marks buffer boundaries so no 3-gram spans two sources.
+
+**Dual-order 3-gram + 8-gram index & online `hist_rate` bucket gate (`m5x` / Basalt upgrade):** In 16K–64K contexts,
+high-frequency boilerplate trigrams (`\n    `, `return `) can fill a fixed-depth 3-gram hash chain and evict older
+unique file anchors before the cursor reaches them. Adding a parallel `BURST_LONG_N = 8` hash index (`head8`/`prev8`,
+mined from `jesdga95/basalt` `suffix_drafter.hpp`) guarantees unique long-span matches survive boilerplate trigram
+eviction. Pairing it with an online empirical `hist_rate[b] >= 0.45` bucket gate (from `draft_policy.hpp`) on
+medium-length (`10..15`-token) history/shadow bursts prevents wasted `0/63` false bursts during `[THINK]` prose
+while preserving instant triggering for confirmed runs and `>= 16`-token matches.
 
 **Warm forward cursor.** After a burst, the controller stores where in its source buffer the accepted text ended
 (`cursor_pos`, `cursor_age`). On the next lookup, candidates inside `[cursor, cursor + fwd_win]` with
@@ -170,6 +180,8 @@ q38x has the code path but no recorded measurement.
 
 - [Dankpaws/DankAttn](<https://github.com/dankpaws/dankattn>) — [Citation 1](<https://github.com/Dankpaws/DankAttn/releases/tag/v2026.12.06>), [Citation 2](<https://raw.githubusercontent.com/Dankpaws/DankAttn/v2026.12.06/engine/core/burst_edit.h>)
 - [apoorvumang/prompt-lookup-decoding](<https://github.com/apoorvumang/prompt-lookup-decoding>)
+- [jesdga95/basalt](<https://github.com/jesdga95/basalt>)
+- [lxe/m5x](<https://github.com/lxe/m5x>)
 - [Predicted Outputs | OpenAI API](<https://platform.openai.com/docs/guides/predicted-outputs>)
 - [Post by @bebuu_ai](<https://x.com/bebuu_ai/status/2129861915031797823>)
 - [Post by @sorrydudelmao](<https://x.com/sorrydudelmao/status/2129722522132467960>)

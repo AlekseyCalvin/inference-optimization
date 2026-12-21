@@ -290,7 +290,7 @@ the bar was not met, which is what sent the GPU work toward the fold and ablatio
 - [jasontitus/mlx-stq-trainer](<https://github.com/jasontitus/mlx-stq-trainer>) — [Citation 1](<https://github.com/jasontitus/mlx-stq-trainer>), [Citation 2](<https://github.com/jasontitus/mlx-stq-trainer/blob/main/docs/LOOP_PROGRESS_2026-11-30.md>), [Citation 3](<https://github.com/jasontitus/mlx-stq-trainer/blob/main/docs/LOOP_R5_REVIEW_AND_PLAN.md>), [Citation 4](<https://github.com/jasontitus/mlx-stq-trainer/blob/main/vllm_loop/DESIGN.md>), [Citation 5](<https://github.com/jasontitus/mlx-stq-trainer/blob/main/vllm_loop/dsv41_loop/math_ops.py>)
 - [mcleish7/retrofitting-recurrence](<https://github.com/mcleish7/retrofitting-recurrence>)
 - [GaelicThunder/DeepSeek-V4.1-Flash-1017-Kalibrated-Loop](<https://huggingface.co/GaelicThunder/DeepSeek-V4.1-Flash-1017-Kalibrated-Loop>)
-- [WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-v3](<https://huggingface.co/WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-v3>)
+- [WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-all](<https://huggingface.co/WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-v3>)
 - [dnhkng/RYS-XLarge](<https://huggingface.co/dnhkng/RYS-XLarge>)
 - [sliderforthewin/Looped-DeepSeek-V4.1-Flash](<https://huggingface.co/sliderforthewin/Looped-DeepSeek-V4.1-Flash>)
 - [sliderforthewin/Looped-Qwen4-35B-A3B](<https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B>)

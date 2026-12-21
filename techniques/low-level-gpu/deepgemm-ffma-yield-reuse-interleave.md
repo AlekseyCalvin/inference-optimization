@@ -148,7 +148,7 @@ blocks occupy 112 of 132 SMs, 112-wide blocks occupy 128); about 8 SMs left idle
 - [cicuvc/nvidia-sass-document](<https://github.com/cicuvc/nvidia-sass-document>)
 - [cloudcores/CuAssembler](<https://github.com/cloudcores/CuAssembler>)
 - [deepseek-ai/DeepGEMM](<https://github.com/deepseek-ai/DeepGEMM>)
-- [pinghaoyang.com.cn/aigc/posts/deepgemm](<https://pinghaoyang.com.cn/aigc/posts/deepgemm/>)
+- [DeepGEMM 完全拆解：300 行 FP8 GEMM 内核，如何逼近 Hopper 的算力峰值 - HaoyangPing](<https://pinghaoyang.com.cn/aigc/posts/deepgemm/>)
 - [zhuanlan.zhihu.com/p/26437292382](<https://zhuanlan.zhihu.com/p/26437292382>)
 - [zhuanlan.zhihu.com/p/26482476712](<https://zhuanlan.zhihu.com/p/26482476712>)
 

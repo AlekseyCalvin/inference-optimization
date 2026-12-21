@@ -11,6 +11,7 @@ summary: MSE-optimal trellis or GPTQ rounding reconstructs weights systematicall
   compounds through every expert and layer.
 hardware:
   - any; measured on 2x RTX 3090 (sm_86) + i7-12700K
+  - Apple M5 Ultra
 hardware_features: []
 model_features:
   - deep residual MoE (40 layers, 6 routed experts per token)
@@ -18,6 +19,8 @@ model_features:
 models:
   - DeepSeek-V4.1-Flash-1017
   - DeepSeek-V4.1-Flash-1214
+  - Mistral-5-Nano-95B-A7B
+  - Mistral-5-Flash-422B-A24B
 bottleneck: quality
 related:
   - t16-trellis-codebook
@@ -29,7 +32,12 @@ related:
   - per-expert-scalar-quant-tiers
   - hybrid-gguf-mixed-tensor-recipes
   - rare-expert-calibration-coverage-topup
+  - on-gpu-hadamard-lloyd-max-load-quant
 projects:
+  - project: m5x
+    status: default
+    date: 2026-12-17
+    result: "Apple M5 Ultra (Metal 4.1), on-GPU Hadamard-32 Lloyd-Max weights (Basalt-style per-block L2 energy restoration pow(ww/wr, 0.5*alpha) folded into stored half scales at load time, zero decode overhead): Nano-95B 262K FP32 logits --fast (QH4+MXFP4) RMSE 0.6632 -> 0.6169 (-7.0%, cos 0.9293 -> 0.9394), --turbo (QH4+QH3) RMSE 0.7883 -> 0.7268 (-7.8%, MaxE 6.178 -> 4.927 -20.2%, cos 0.9008 -> 0.9187); Flash-422B --turbo (QH4+QH25) proved bit-width selectivity: uniform u=1.0 regressed RMSE 0.87802 -> 0.89981 (cos 0.7934 -> 0.7886) because 2-bit QH2 over-amplifies noise, whereas selective UNSHRINK (QH4=1.0, QH3=1.0, QH2=0.0 keeping 2-bit pure MMSE) improved RMSE to 0.85498 (cos 0.8026)"
   - project: dsx
     status: default
     date: 2026-12-17
@@ -65,6 +73,8 @@ lineage:
     - https://arxiv.org/abs/1810.05723
     - https://arxiv.org/abs/1906.04721
     - https://github.com/Cornell-RelaxML/qtip
+    - https://github.com/jesdga95/basalt
+    - https://github.com/lxe/m5x
     - https://github.com/turboderp-org/exllamav3
     - https://huggingface.co/OsaurusAI/DeepSeek-V4.1-Flash-1017-JANGHT1.4
 ---
@@ -153,6 +163,22 @@ the expert's mean output. A runtime per-tier gain from calibration held-out shri
 side) gave 0.3653 and top-1 74.5%. There, restoring magnitude also amplified a large noise component, and the bigger
 problem was that those experts lost 1.2-1.7x accuracy from calibration text to general text.
 
+### Selective per-block L2 `UNSHRINK` on Hadamard-32 Lloyd-Max weights (`m5x` / Basalt, 2026-12-17)
+
+Adapted from `jesdga95/basalt`, `m5x` folds a per-block L2 energy-restoration factor `pow(ww / wr, 0.5 * alpha)` directly into the stored 32-weight block scale during on-GPU load-time Hadamard-32 Lloyd-Max quantization (zero decode overhead). Sweeping against lossless BF16 262,144-vocab FP32 logits on Apple M5 Ultra confirmed the same SNR selectivity rule as `dsx`:
+
+| Model / Mode | UNSHRINK Setting | 262K Logit RMSE ↓ | Max Abs Error ↓ | Cosine ↑ |
+|---|---|---:|---:|---:|
+| Mistral-5-Nano-95B `--fast` (`QH4` + MXFP4) | `u = 0.0` | 0.6632 | — | 0.9293 |
+| Mistral-5-Nano-95B `--fast` (`QH4` + MXFP4) | **`u = 1.0`** | **0.6169 (-7.0%)** | — | **0.9394** |
+| Mistral-5-Nano-95B `--turbo` (`QH4` + `QH3`) | `u = 0.0` | 0.7883 | 6.178 | 0.9008 |
+| Mistral-5-Nano-95B `--turbo` (`QH4` + `QH3`) | **`u = 1.0`** | **0.7268 (-7.8%)** | **4.927 (-20.2%)** | **0.9187** |
+| Mistral-5-Flash-422B `--turbo` (`QH4` + `QH25`) | `u = 0.0` | 0.87802 | 4.7602 | 0.7934 |
+| Mistral-5-Flash-422B `--turbo` (`QH4` + `QH25`) | `u = 1.0` all (**rejected**) | 0.89981 (+2.5% worse) | 4.7419 | 0.7886 |
+| Mistral-5-Flash-422B `--turbo` (`QH4` + `QH25`) | **Selective (`QH4=1.0, QH3=1.0, QH2=0.0`)** | **0.85498 (-2.6%)** | 4.8749 | **0.8026** |
+
+At 3–4 bits (`QH3`/`QH4`), variance-preserving unshrinking removes systematic attenuation cleanly; at 2 bits (`QH2`), quantization noise is high enough that full L2 unshrinking amplifies noise more than signal, so 2-bit blocks should remain pure MMSE (`alpha = 0.0`).
+
 ## Tradeoffs and pitfalls
 
 - Per-expert relative error hides systematic bias. Check a partial-model KL (swap half the layers to the new quant)
@@ -172,6 +198,8 @@ problem was that those experts lost 1.2-1.7x accuracy from calibration text to g
 - [Post-training 4-bit quantization of convolution networks for rapid-deployment](<https://arxiv.org/abs/1810.05723>)
 - [Data-Free Quantization Through Weight Equalization and Bias Correction](<https://arxiv.org/abs/1906.04721>)
 - [Cornell-RelaxML/qtip](<https://github.com/Cornell-RelaxML/qtip>)
+- [jesdga95/basalt](<https://github.com/jesdga95/basalt>)
+- [lxe/m5x](<https://github.com/lxe/m5x>)
 - [turboderp-org/exllamav3](<https://github.com/turboderp-org/exllamav3>)
 - [OsaurusAI/DeepSeek-V4.1-Flash-1017-JANGHT1.4](<https://huggingface.co/OsaurusAI/DeepSeek-V4.1-Flash-1017-JANGHT1.4>)
 
@@ -186,5 +214,6 @@ problem was that those experts lost 1.2-1.7x accuracy from calibration text to g
 - [Per-expert scalar quant tiers (ternary PTQ1_0, Q2_0, Q3_K)](<../quant-weights/per-expert-scalar-quant-tiers.md>)
 - [Mixed per-tensor GGUF recipes (another publisher's low-bit experts + own high-precision dense)](<./hybrid-gguf-mixed-tensor-recipes.md>)
 - [Routing-aware calibration top-up for rare experts](<./rare-expert-calibration-coverage-topup.md>)
+- [On-GPU load-time Hadamard-32 Lloyd-Max quantization with asymmetric MoE w13/w2 precision (QH4 / QH25)](<../quant-weights/on-gpu-hadamard-lloyd-max-load-quant.md>)
 
 <!-- END GENERATED REFERENCES -->

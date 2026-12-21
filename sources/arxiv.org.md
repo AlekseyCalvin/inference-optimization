@@ -373,6 +373,12 @@ sources:
     title_status: verified
     metadata_url: https://arxiv.org/abs/2409.19606
     published: 2024-09-29
+  - url: https://arxiv.org/abs/2410.02367
+    title: "SageAttention: Accurate 8-Bit Attention for Plug-and-play Inference Acceleration"
+    kind: paper
+    title_status: verified
+    metadata_url: https://arxiv.org/abs/2410.02367
+    published: 2024-10-03
   - url: https://arxiv.org/abs/2410.20672
     title: "Relaxed Recursive Transformers: Effective Parameter Sharing with Layer-wise LoRA"
     kind: paper
@@ -986,6 +992,12 @@ sources:
     title_status: verified
     metadata_url: https://arxiv.org/abs/2610.42147
     published: 2026-10-30
+  - url: https://arxiv.org/abs/2611.00486
+    title: "Integer-Exact Microscaling: Accurate 4-Bit Weight Formats for INT8 Matrix Units"
+    kind: paper
+    title_status: verified
+    metadata_url: https://arxiv.org/abs/2611.00486
+    published: 2026-10-31
   - url: https://arxiv.org/abs/2611.00495
     title: "Understanding GPU Megakernels: Why Residency Can Mislead"
     kind: paper
@@ -999,8 +1011,8 @@ sources:
     metadata_url: https://arxiv.org/abs/2611.04055
     published: 2026-11-02
   - url: https://arxiv.org/abs/2611.04222
-    title: "GC-MoE: Overlapping Expert-Parallel Token Dispatch with FP8/FP4 Grouped GEMM via CUDA Green
-      Contexts"
+    title: "GC-MoE: Overlapping Expert-Parallel Token Dispatch with FP8/FP4 Grouped GEMM via Disjoint
+      Execution Partitions"
     kind: paper
     title_status: verified
     metadata_url: https://arxiv.org/abs/2611.04222
@@ -1018,6 +1030,12 @@ sources:
     title_status: verified
     metadata_url: https://arxiv.org/abs/2611.34276
     published: 2026-11-25
+  - url: https://arxiv.org/abs/2612.25280
+    title: Zero Entropy Speculative Decoding
+    kind: paper
+    title_status: verified
+    metadata_url: https://arxiv.org/abs/2612.25280
+    published: 2026-12-15
   - url: https://arxiv.org/html/2401.06118v4
     title: Extreme Compression of Large Language Models via Additive Quantization
     kind: paper
@@ -1449,12 +1467,6 @@ sources:
     title_status: verified
     metadata_url: https://arxiv.org/abs/2609.11356
     published: 2026-09-10
-  - url: https://arxiv.org/abs/2612.25280
-    title: "Zero Entropy Speculative Decoding"
-    kind: paper
-    title_status: verified
-    metadata_url: https://arxiv.org/abs/2612.25280
-    published: 2026-12-15
 ---
 
 # arxiv.org references
